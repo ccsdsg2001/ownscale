@@ -104,8 +104,9 @@ Other useful commands (from `e2e/frontend/`):
   authenticated. Specs that exercise the login flow itself
   (`login.spec.ts`, `onboarding.spec.ts`) opt out of it.
 - `passkey.spec.ts` signs up a throwaway `e2e-<random>` passkey user, signs
-  back in with the same passkey, then deletes the account, which deletes its
-  organization too.
+  back in with the same passkey, adds a second one and signs in with it, then
+  deletes the account, which deletes its organization too. It also checks that
+  an SSO account can't add a passkey.
 - `auto-join.spec.ts` turns on auto-join for `autojoin.test` and signs up a
   colleague, who asks to join or creates their own organization. The domain is
   only used there, because a rule applies to every new login at its domain.

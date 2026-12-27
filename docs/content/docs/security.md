@@ -42,6 +42,8 @@ errors behind serious vulnerabilities.
 
 - **Passkeys and single sign-on:** there are no Ownscale passwords to steal or
   reuse. Sign in with a passkey, OpenID Connect, Google, Microsoft or GitHub.
+  Passkeys only work for accounts created with one, so someone disabled at
+  their identity provider can't use a passkey to sign back in.
 - **Sign-in restrictions:** [limit by email domain, group or
   user](/docs/reference/terminology/#authentication-restrictions) who can join
   your network through single sign-on.

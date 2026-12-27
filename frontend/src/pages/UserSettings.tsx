@@ -94,11 +94,11 @@ function PasskeysCard() {
     queryFn: getAuthProviders,
     retry: false,
   })
-  const canAdd = supported && authProviders?.passkey !== false
   const { user } = useAuth()
-  // SSO accounts can still sign in without their passkey.
+  const isPasskeyAccount = user?.Provider === 'passkey'
+  const canAdd = isPasskeyAccount && supported && authProviders?.passkey !== false
   const onlyPasskey =
-    user?.Provider === 'passkey' && authProviders?.passkey !== false && passkeys.length === 1
+    isPasskeyAccount && authProviders?.passkey !== false && passkeys.length === 1
       ? passkeys[0]
       : null
 
@@ -125,7 +125,10 @@ function PasskeysCard() {
   const handleDelete = async (p: Passkey) => {
     const ok = await confirm({
       title: `Delete the passkey "${p.name}"?`,
-      consequences: ["You won't be able to sign in with it anymore.", "This can't be undone."],
+      consequences: [
+        ...(isPasskeyAccount ? ["You won't be able to sign in with it anymore."] : []),
+        "This can't be undone.",
+      ],
       confirmLabel: 'Delete passkey',
       tone: 'danger',
     })
@@ -133,6 +136,9 @@ function PasskeysCard() {
     add.reset()
     remove.mutate(p)
   }
+
+  // Other accounts may still have passkeys from when they could add them.
+  if (!isPasskeyAccount && passkeys.length === 0) return null
 
   return (
     <div className="card bg-base-100 shadow mt-6">
@@ -142,8 +148,9 @@ function PasskeysCard() {
           <div>
             <h2 className="card-title">Passkeys</h2>
             <p className="text-sm opacity-60 -mt-1">
-              Passkeys let you sign in to the console without a password, using your device&rsquo;s
-              biometrics or security key.
+              {isPasskeyAccount
+                ? 'Passkeys let you sign in to the console without a password, using your device’s biometrics or security key.'
+                : 'These passkeys no longer work, because your account signs in another way. You can delete them.'}
             </p>
           </div>
           {canAdd && (
@@ -170,7 +177,7 @@ function PasskeysCard() {
           </div>
         )}
 
-        {!supported && (
+        {isPasskeyAccount && !supported && (
           <div className="alert alert-warning mt-2">
             <span>This browser doesn&rsquo;t support passkeys.</span>
           </div>
