@@ -241,13 +241,13 @@ func TestPasskeyRegisterFinishRejectsExpiredCeremony(t *testing.T) {
 }
 
 // TestPasskeyAddListLoginAndDelete exercises the Settings management flow
-// end to end for an already-authenticated (OAuth-created) user: adding a
+// end to end for an already-authenticated passkey user: adding a
 // passkey, listing it, logging in with it via the discoverable/usernameless
 // flow, and deleting it -- plus verifies another user can't delete it.
 func TestPasskeyAddListLoginAndDelete(t *testing.T) {
 	setupSessions()
 	h, queries := newTestHandlers(t)
-	owner := insertUser(t, queries)
+	owner := insertProviderUser(t, queries, passkeyProvider)
 	other := insertUser(t, queries)
 
 	rp := testRelyingParty("")
@@ -306,7 +306,8 @@ func TestPasskeyAddListLoginAndDelete(t *testing.T) {
 		t.Fatalf("other user's delete status = %d, want 404: %s", delRec.Code, delRec.Body)
 	}
 
-	// Delete: the owner can delete their own passkey.
+	// Delete: the owner can delete their own passkey, as they have another.
+	insertPasskey(t, queries, owner.ID)
 	ownerDelReq := withTestUser(httptest.NewRequest(http.MethodDelete, "/api/passkeys/"+created.Passkey.ID, nil), owner)
 	ownerDelReq.SetPathValue("id", created.Passkey.ID)
 	ownerDelRec := httptest.NewRecorder()
@@ -319,15 +320,59 @@ func TestPasskeyAddListLoginAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListWebauthnCredentialsByUser: %v", err)
 	}
-	if len(remaining) != 0 {
-		t.Errorf("len(remaining) = %d, want 0 after delete", len(remaining))
+	if len(remaining) != 1 || remaining[0].ID == created.Passkey.ID {
+		t.Errorf("remaining = %+v, want only the other passkey", remaining)
+	}
+}
+
+// TestPasskeyRefusedForOtherProviders: accounts created through an identity
+// provider can neither add a passkey nor sign in with one they already have.
+func TestPasskeyRefusedForOtherProviders(t *testing.T) {
+	for _, provider := range []string{"oidc", "google", "microsoftonline", "github"} {
+		t.Run(provider, func(t *testing.T) {
+			setupSessions()
+			h, queries := newTestHandlers(t)
+			user := insertProviderUser(t, queries, provider)
+
+			addReq := withTestUser(httptest.NewRequest(http.MethodPost, "/api/passkeys/register/begin", strings.NewReader(`{}`)), user)
+			addRec := httptest.NewRecorder()
+			h.PasskeyAddBegin(addRec, addReq)
+			if addRec.Code != http.StatusForbidden {
+				t.Errorf("add status = %d, want 403: %s", addRec.Code, addRec.Body)
+			}
+
+			// Only the request's user is a passkey one, which stores a working
+			// passkey on an account whose row has another provider.
+			asPasskey := user
+			asPasskey.Provider = passkeyProvider
+			rp := testRelyingParty("")
+			authenticator := vwa.NewAuthenticator()
+			authenticator.Options.UserHandle = []byte(user.ID)
+			cred := vwa.NewCredential(vwa.KeyTypeEC2)
+			storeReq := withTestUser(httptest.NewRequest(http.MethodPost, "/api/passkeys/register/begin", strings.NewReader(`{}`)), asPasskey)
+			if rec := runCeremony(t, h.PasskeyAddBegin, h.PasskeyAddFinish, storeReq, registerBuilder(rp, authenticator, cred)); rec.Code != http.StatusCreated {
+				t.Fatalf("store passkey status = %d, want 201: %s", rec.Code, rec.Body)
+			}
+			authenticator.AddCredential(cred)
+
+			loginReq := httptest.NewRequest(http.MethodPost, "/api/passkey/login/begin", strings.NewReader(`{}`))
+			rec := runCeremony(t, h.PasskeyLoginBegin, h.PasskeyLoginFinish, loginReq, loginBuilder(rp, authenticator, cred))
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("login status = %d, want 403: %s", rec.Code, rec.Body)
+			}
+			for _, c := range rec.Result().Cookies() {
+				if c.Name != passkeyCeremonyCookie {
+					t.Errorf("refused login set cookie %q", c.Name)
+				}
+			}
+		})
 	}
 }
 
 func TestPasskeyAddFinishRejectsMismatchedCeremonyUser(t *testing.T) {
 	setupSessions()
 	h, queries := newTestHandlers(t)
-	owner := insertUser(t, queries)
+	owner := insertProviderUser(t, queries, passkeyProvider)
 	other := insertUser(t, queries)
 
 	beginReq := withTestUser(httptest.NewRequest(http.MethodPost, "/api/passkeys/register/begin", strings.NewReader(`{}`)), owner)
@@ -353,7 +398,7 @@ func TestPasskeyAddFinishRejectsMismatchedCeremonyUser(t *testing.T) {
 func TestPasskeyAddFinishRejectsInvalidAttestation(t *testing.T) {
 	setupSessions()
 	h, queries := newTestHandlers(t)
-	owner := insertUser(t, queries)
+	owner := insertProviderUser(t, queries, passkeyProvider)
 
 	beginReq := withTestUser(httptest.NewRequest(http.MethodPost, "/api/passkeys/register/begin", strings.NewReader(`{}`)), owner)
 	beginRec := httptest.NewRecorder()
@@ -415,31 +460,10 @@ func TestDeletePasskeyLastLoginMethod(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h, queries := newTestHandlers(t)
-			org := insertOrg(t, queries, "org"+xid.New().String())
-			userID := xid.New().String()
-			user, err := queries.CreateUser(t.Context(), sqlcgen.CreateUserParams{
-				ID:             userID,
-				OrganizationID: org.ID,
-				Role:           RoleOwner,
-				Provider:       tt.provider,
-				ProviderUserID: userID,
-				Email:          userID + "@" + tt.provider,
-			})
-			if err != nil {
-				t.Fatalf("CreateUser: %v", err)
-			}
+			user := insertProviderUser(t, queries, tt.provider)
 			var credIDs []string
 			for range tt.passkeys {
-				id := xid.New().String()
-				if _, err := queries.CreateWebauthnCredential(t.Context(), sqlcgen.CreateWebauthnCredentialParams{
-					ID:           id,
-					UserID:       user.ID,
-					CredentialID: []byte(id),
-					PublicKey:    []byte("key"),
-				}); err != nil {
-					t.Fatalf("CreateWebauthnCredential: %v", err)
-				}
-				credIDs = append(credIDs, id)
+				credIDs = append(credIDs, insertPasskey(t, queries, user.ID))
 			}
 
 			req := withTestUser(httptest.NewRequest(http.MethodDelete, "/api/passkeys/"+credIDs[0], nil), user)
@@ -459,6 +483,42 @@ func TestDeletePasskeyLastLoginMethod(t *testing.T) {
 			}
 		})
 	}
+}
+
+// insertProviderUser inserts the owner of a new organization, who signed up
+// through provider.
+func insertProviderUser(t *testing.T, queries *dbpkg.TxQueries, provider string) sqlcgen.User {
+	t.Helper()
+	org := insertOrg(t, queries, "org"+xid.New().String())
+	id := xid.New().String()
+	user, err := queries.CreateUser(t.Context(), sqlcgen.CreateUserParams{
+		ID:             id,
+		OrganizationID: org.ID,
+		Role:           RoleOwner,
+		Provider:       provider,
+		ProviderUserID: id,
+		Email:          id + "@" + provider,
+	})
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	return user
+}
+
+// insertPasskey stores a passkey that can't be signed in with, and returns
+// its ID.
+func insertPasskey(t *testing.T, queries *dbpkg.TxQueries, userID string) string {
+	t.Helper()
+	id := xid.New().String()
+	if _, err := queries.CreateWebauthnCredential(t.Context(), sqlcgen.CreateWebauthnCredentialParams{
+		ID:           id,
+		UserID:       userID,
+		CredentialID: []byte(id),
+		PublicKey:    []byte("key"),
+	}); err != nil {
+		t.Fatalf("CreateWebauthnCredential: %v", err)
+	}
+	return id
 }
 
 // listAllUsers is a small test helper: there's no "get user by email"

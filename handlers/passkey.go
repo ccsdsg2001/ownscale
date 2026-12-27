@@ -158,6 +158,17 @@ func (h *Handlers) requirePasskeyEnabled(w http.ResponseWriter) bool {
 	return true
 }
 
+// requirePasskeyAccount writes a 403 and returns false unless u signed up with
+// a passkey. A passkey on any other account would keep working after its
+// identity provider disables the user.
+func (h *Handlers) requirePasskeyAccount(w http.ResponseWriter, u sqlcgen.User) bool {
+	if u.Provider != passkeyProvider {
+		h.writeError(w, http.StatusForbidden, "passkeys only work for accounts created with a passkey; sign in the way you created your account")
+		return false
+	}
+	return true
+}
+
 // PasskeyRegisterBegin is the first step of self-service account creation via passkey.
 func (h *Handlers) PasskeyRegisterBegin(w http.ResponseWriter, r *http.Request) {
 	if !h.requirePasskeyEnabled(w) {
@@ -308,6 +319,9 @@ func (h *Handlers) PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, r, errors.New("unexpected webauthn.User implementation"))
 		return
 	}
+	if !h.requirePasskeyAccount(w, pu.Row) {
+		return
+	}
 
 	if row, err := h.queries.GetWebauthnCredentialByCredentialID(ctx, cred.ID); err != nil {
 		h.logger.Error("look up webauthn credential after login", "error", err)
@@ -342,8 +356,7 @@ func (h *Handlers) ListPasskeys(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, http.StatusOK, map[string]any{"passkeys": out})
 }
 
-// PasskeyAddBegin lets an already-authenticated user (created via OAuth or passkey)
-// register an additional passkey as a login method.
+// PasskeyAddBegin lets a signed-in passkey user register an additional passkey.
 func (h *Handlers) PasskeyAddBegin(w http.ResponseWriter, r *http.Request) {
 	if !h.requirePasskeyEnabled(w) {
 		return
@@ -351,6 +364,9 @@ func (h *Handlers) PasskeyAddBegin(w http.ResponseWriter, r *http.Request) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		h.writeError(w, http.StatusUnauthorized, "unauthenticated")
+		return
+	}
+	if !h.requirePasskeyAccount(w, *user) {
 		return
 	}
 	var req struct {
