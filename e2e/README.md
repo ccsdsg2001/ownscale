@@ -43,7 +43,7 @@ or `E2E_DEX_PASSWORD`):
 | frontend workers 0-2 | eeee, ffff, gggg (invite invitee0-2@ownscale.test) |
 | ssh suite | hhhh |
 | spare, for manual use | iiii, jjjj |
-| `auto-join.spec.ts` | owner@autojoin.test, colleague@autojoin.test (random organizations) |
+| `auto-join.spec.ts` | owner@autojoin.test, colleague@autojoin.test, ownscale-e2e@gmail.com (random organizations) |
 
 A new user whose email local-part is in `OWNSCALE_FIXED_SUBDOMAINS` gets that
 subdomain, so `aaaa@ownscale.test` always lands on `aaaa`, whatever order
@@ -109,8 +109,10 @@ Other useful commands (from `e2e/frontend/`):
 - `auto-join.spec.ts` turns on auto-join for `autojoin.test` and signs up a
   colleague, who asks to join or creates their own organization. The domain is
   only used there, because a rule applies to every new login at its domain.
-  Both accounts are deleted afterwards. Deployed stacks' Dex needs both users
-  too. After pulling a change to `etc/dex/config.yaml`, run
+  `ownscale-e2e@gmail.com` has a public email domain, to check that auto-join
+  follows the owner's company, also when ownership is transferred.
+  All three accounts are deleted afterwards. Deployed stacks' Dex needs these
+  users too. After pulling a change to `etc/dex/config.yaml`, run
   `docker compose restart dex`.
 - `login-server.spec.ts` renames a throwaway passkey user's organization
   (which has no devices) from the dialog on Devices, checks the new login

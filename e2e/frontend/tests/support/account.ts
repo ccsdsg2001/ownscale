@@ -44,6 +44,11 @@ export async function signIn(page: Page, email: string): Promise<void> {
 export async function submitSignIn(page: Page, email: string): Promise<void> {
   await page.goto('/login')
   await page.getByRole('link', { name: 'Sign in with SSO' }).click()
+  await submitDexLogin(page, email)
+}
+
+// submitDexLogin fills in Dex's own login page.
+export async function submitDexLogin(page: Page, email: string): Promise<void> {
   await page.locator('#login').fill(email)
   await page.locator('#password').fill(dexPassword)
   await page.locator('#submit-login').click()

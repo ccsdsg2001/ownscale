@@ -48,6 +48,15 @@ backend: ## Build ownscale and osa into bin/
 linkcheck: docs ## Check the console and docs site don't link to a page/route that no longer exists
 	go run ./cmd/linkcheck
 
+.PHONY: public-domains
+public-domains: ## Update the list of public email domains that can't auto-join
+	@dir=$$(mktemp -d) && trap 'rm -rf "$$dir"' EXIT && \
+	npm pack free-email-domains --silent --pack-destination "$$dir" >/dev/null && \
+	tar -xzf "$$dir"/*.tgz -C "$$dir" && \
+	node -e 'console.log(require(process.argv[1]).join("\n"))' "$$dir/package/domains.json" > "$$dir/domains.txt" && \
+	cp "$$dir/domains.txt" handlers/publicdomains/domains.txt && \
+	cp "$$dir/package/LICENSE.md" handlers/publicdomains/LICENSE.md
+
 ##@ Dev stack
 
 .PHONY: dev-up dev-dns purge load-cert devbox stress

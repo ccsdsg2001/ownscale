@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +35,14 @@ func TestJoinKey(t *testing.T) {
 			name: "oidc verified",
 			user: goth.User{Provider: "oidc", Email: "a@Acme.com", RawData: map[string]any{"email_verified": true}},
 			want: "acme.com",
+		},
+		{
+			name: "oidc public email domain",
+			user: goth.User{Provider: "oidc", Email: "a@Gmail.com", RawData: map[string]any{"email_verified": true}},
+		},
+		{
+			name: "oidc disposable email domain",
+			user: goth.User{Provider: "oidc", Email: "a@mailinator.com", RawData: map[string]any{"email_verified": true}},
 		},
 		{
 			name: "oidc unverified",
@@ -147,19 +157,22 @@ func TestCreateJoinRule(t *testing.T) {
 		name       string
 		role       string
 		joinKey    string
+		ownerKey   string
 		takenByOrg bool
 		wantStatus int
 	}{
-		{name: "manager claims own domain", role: RoleAdmin, joinKey: "acme.com", wantStatus: http.StatusCreated},
-		{name: "member", role: RoleMember, joinKey: "acme.com", wantStatus: http.StatusForbidden},
-		{name: "login without company", role: RoleOwner, wantStatus: http.StatusBadRequest},
-		{name: "domain used by another org", role: RoleOwner, joinKey: "acme.com", takenByOrg: true, wantStatus: http.StatusConflict},
+		{name: "admin at the owner's company", role: RoleAdmin, joinKey: "acme.com", ownerKey: "acme.com", wantStatus: http.StatusCreated},
+		{name: "owner without company", role: RoleAdmin, joinKey: "acme.com", wantStatus: http.StatusForbidden},
+		{name: "owner at another company", role: RoleAdmin, joinKey: "acme.com", ownerKey: "other.com", wantStatus: http.StatusForbidden},
+		{name: "member", role: RoleMember, joinKey: "acme.com", ownerKey: "acme.com", wantStatus: http.StatusForbidden},
+		{name: "login without company", role: RoleAdmin, ownerKey: "acme.com", wantStatus: http.StatusBadRequest},
+		{name: "domain used by another org", role: RoleAdmin, joinKey: "acme.com", ownerKey: "acme.com", takenByOrg: true, wantStatus: http.StatusConflict},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h, org, users := newOrgTestHandlers(t, tt.role)
-			caller := users[0]
-			caller.JoinKey = tt.joinKey
+			h, org, users := newOrgTestHandlers(t, RoleOwner, tt.role)
+			setJoinKey(t, h, users[0], tt.ownerKey)
+			caller := setJoinKey(t, h, users[1], tt.joinKey)
 			if tt.takenByOrg {
 				other := insertOrg(t, h.queries, "other")
 				if _, err := h.queries.CreateJoinRule(t.Context(), sqlcgen.CreateJoinRuleParams{
@@ -170,6 +183,20 @@ func TestCreateJoinRule(t *testing.T) {
 			}
 
 			rec := httptest.NewRecorder()
+			h.ListJoinRules(rec, withTestUser(httptest.NewRequest(http.MethodGet, "/api/join-rules", nil), caller))
+			var list struct {
+				Claimable *joinRule `json:"claimable"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+				t.Fatal(err)
+			}
+			// A domain another organization uses is only refused on creation.
+			wantClaimable := tt.wantStatus == http.StatusCreated || tt.takenByOrg
+			if (list.Claimable != nil) != wantClaimable {
+				t.Errorf("claimable = %+v, want one: %v", list.Claimable, wantClaimable)
+			}
+
+			rec = httptest.NewRecorder()
 			h.CreateJoinRule(rec, withTestUser(httptest.NewRequest(http.MethodPost, "/api/join-rules", nil), caller))
 			if rec.Code != tt.wantStatus {
 				t.Fatalf("status = %d, want %d; body=%s", rec.Code, tt.wantStatus, rec.Body)
@@ -181,6 +208,62 @@ func TestCreateJoinRule(t *testing.T) {
 			}
 			if wantRules := tt.wantStatus == http.StatusCreated; (len(rules) == 1) != wantRules {
 				t.Errorf("org has %d rules, want a rule: %v", len(rules), wantRules)
+			}
+		})
+	}
+}
+
+// setJoinKey records that user's login proves the company domain key.
+func setJoinKey(t *testing.T, h *Handlers, user sqlcgen.User, key string) sqlcgen.User {
+	t.Helper()
+	if err := h.queries.UpdateUserProfile(t.Context(), sqlcgen.UpdateUserProfileParams{
+		Email: user.Email, Name: user.Name, JoinKey: key, ID: user.ID,
+	}); err != nil {
+		t.Fatalf("UpdateUserProfile: %v", err)
+	}
+	user.JoinKey = key
+	return user
+}
+
+func TestTransferOwnershipJoinRules(t *testing.T) {
+	tests := []struct {
+		name        string
+		newOwnerKey string
+		wantRules   int
+	}{
+		{name: "same company keeps auto-join", newOwnerKey: "acme.com", wantRules: 1},
+		{name: "other company turns it off", newOwnerKey: "other.com"},
+		{name: "no company turns it off"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, org, users := newOrgTestHandlers(t, RoleOwner, RoleAdmin)
+			owner := setJoinKey(t, h, users[0], "acme.com")
+			newOwner := setJoinKey(t, h, users[1], tt.newOwnerKey)
+			other := insertOrg(t, h.queries, "other")
+			for domain, orgID := range map[string]string{"acme.com": org.ID, "unrelated.com": other.ID} {
+				if _, err := h.queries.CreateJoinRule(t.Context(), sqlcgen.CreateJoinRuleParams{
+					Provider: "oidc", MatchValue: domain, OrganizationID: orgID, Role: RoleMember,
+				}); err != nil {
+					t.Fatalf("CreateJoinRule: %v", err)
+				}
+			}
+
+			body := strings.NewReader(`{"memberId":"` + newOwner.ID + `"}`)
+			rec := httptest.NewRecorder()
+			h.TransferOwnership(rec, withTestUser(httptest.NewRequest(http.MethodPost, "/api/members/transfer-ownership", body), owner))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+			}
+
+			for orgID, want := range map[string]int{org.ID: tt.wantRules, other.ID: 1} {
+				rules, err := h.queries.ListJoinRulesByOrganization(t.Context(), orgID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(rules) != want {
+					t.Errorf("org %s has %d rules, want %d", orgID, len(rules), want)
+				}
 			}
 		})
 	}

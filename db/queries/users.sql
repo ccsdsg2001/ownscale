@@ -25,6 +25,9 @@ UPDATE users SET last_login_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTA
 -- name: ListUsersByOrganization :many
 SELECT * FROM users WHERE organization_id = ? ORDER BY created_at;
 
+-- name: GetOrganizationOwner :one
+SELECT * FROM users WHERE organization_id = ? AND role = 'owner';
+
 -- name: UpdateUserRole :exec
 UPDATE users SET role = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?;
 

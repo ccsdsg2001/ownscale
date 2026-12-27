@@ -23,7 +23,6 @@ import Modal from '../components/Modal'
 import CopyButton, { CopyIcon } from '../components/CopyButton'
 import { downloadCsv, toCsv } from '../lib/csv'
 import { docPageURL } from '../lib/faq'
-import { useAuth } from '../authContext'
 import { EmptyRow, ErrorAlert, PageHeader, PageSpinner } from '../components/ui'
 
 function roleLabel(role: string): string {
@@ -220,7 +219,6 @@ function companyLabel(rule: JoinRule): string {
 // organization's company domain can sign up into it without an invite,
 // pending approval on the Users page.
 function AutoJoinCard() {
-  const { user } = useAuth()
   const queryClient = useQueryClient()
   const confirm = useConfirm()
   const rulesQuery = useQuery({
@@ -295,9 +293,9 @@ function AutoJoinCard() {
         )}
         {!claimable && rules.length === 0 && rulesQuery.isSuccess && (
           <p className="text-sm text-base-content/70">
-            {user?.Provider === 'passkey'
-              ? "Unavailable for passkey accounts: a passkey doesn't prove which company you belong to. An admin who signs in with a Google Workspace account or with SSO can turn it on."
-              : 'Available when you sign in with a Google Workspace account or with SSO using a verified email address.'}
+            {rulesQuery.data.ownerDomain
+              ? `Only admins who sign in with a Google Workspace or SSO account at ${rulesQuery.data.ownerDomain}, the company of this organization's owner, can turn it on.`
+              : "Unavailable because this organization's owner doesn't sign in with a company account: Google Workspace, or SSO with a verified email address at the company. Public email domains such as gmail.com don't count."}
           </p>
         )}
       </div>
