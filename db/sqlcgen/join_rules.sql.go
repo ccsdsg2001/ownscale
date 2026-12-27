@@ -59,6 +59,21 @@ func (q *Queries) DeleteJoinRule(ctx context.Context, arg DeleteJoinRuleParams) 
 	return result.RowsAffected()
 }
 
+const deleteJoinRulesExceptDomain = `-- name: DeleteJoinRulesExceptDomain :exec
+DELETE FROM org_join_rules
+WHERE organization_id = ? AND match_value != ?
+`
+
+type DeleteJoinRulesExceptDomainParams struct {
+	OrganizationID string
+	MatchValue     string
+}
+
+func (q *Queries) DeleteJoinRulesExceptDomain(ctx context.Context, arg DeleteJoinRulesExceptDomainParams) error {
+	_, err := q.db.ExecContext(ctx, deleteJoinRulesExceptDomain, arg.OrganizationID, arg.MatchValue)
+	return err
+}
+
 const getJoinRule = `-- name: GetJoinRule :one
 SELECT provider, match_value, organization_id, role, created_at FROM org_join_rules WHERE provider = ? AND match_value = ?
 `

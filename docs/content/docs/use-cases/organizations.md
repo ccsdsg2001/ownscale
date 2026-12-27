@@ -57,12 +57,13 @@ server can't pass for a sign-in page: for example `console`, `myconsole`,
 
 Auto-join lets colleagues sign in without an invitation and land in your
 organization instead of creating their own. An owner or admin turns it on
-from [Invitations](/console/invitations), for the company of their own login:
+from [Invitations](/console/invitations). It works only for the company of the
+organization's owner, which comes from how the owner signs in:
 
 | Login | Company |
 | --- | --- |
 | Google | The Google Workspace domain. Personal Gmail accounts never match. |
-| SSO (OIDC) | The email domain, when the provider marks the email as verified. |
+| SSO (OIDC) | The email domain, when the provider marks the email as verified. Public email domains such as `gmail.com` never match. |
 
 The first time a colleague signs in, Ownscale shows them your organization's
 login server and its owner's name and email address. They choose **Request to
@@ -80,14 +81,20 @@ sign in.
 
 - **Only Google Workspace and SSO logins.** GitHub, Microsoft and passkey
   accounts can't turn auto-join on or join through it; invite them instead.
-  A passkey doesn't prove which company someone belongs to, so an owner who
-  signed up with a passkey needs an admin with a Google Workspace or SSO
-  login to turn it on.
-- **Your own company only.** An admin can turn it on only for the company of
-  the login they're signed in with, and each company can auto-join only one
-  organization.
-- **Sign in again after upgrading.** Admins who signed in before auto-join
-  existed must sign in once more before the option appears.
+- **The owner needs a company login.** An organization owned by a personal
+  account, such as `gmail.com`, or by a GitHub, Microsoft or passkey account
+  can't use auto-join, even if an admin has a company login. Transfer
+  ownership to someone with a company login first.
+- **Transferring ownership can turn it off.** Auto-join stays on only if the
+  new owner is at the same company. Members who already joined stay.
+- **Public domains emails can't auto-join.** Ownscale has a list of public and
+  disposable email domains. A new user from one of these domains will not
+  auto-join existing organizations.
+- **One company, one organization.** An admin can turn it on only while signed
+  in with a login at the owner's company, and each company can auto-join only
+  one organization.
+- **Sign in again after upgrading.** Owners and admins who signed in before
+  auto-join existed must sign in once more before the option appears.
 - **One account per login.** Someone who signs in with Google and then with
   SSO gets two separate accounts.
 - **A domain isn't a team.** Everyone at the company is offered the same

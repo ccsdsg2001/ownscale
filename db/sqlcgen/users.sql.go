@@ -116,6 +116,34 @@ func (q *Queries) DeleteUser(ctx context.Context, id string) error {
 	return err
 }
 
+const getOrganizationOwner = `-- name: GetOrganizationOwner :one
+SELECT id, organization_id, provider, provider_user_id, email, name, avatar_url, created_at, updated_at, email_verified, last_login_at, role, headscale_user_id, upstream_groups, join_key, pending_approval FROM users WHERE organization_id = ? AND role = 'owner'
+`
+
+func (q *Queries) GetOrganizationOwner(ctx context.Context, organizationID string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getOrganizationOwner, organizationID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Provider,
+		&i.ProviderUserID,
+		&i.Email,
+		&i.Name,
+		&i.AvatarUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.EmailVerified,
+		&i.LastLoginAt,
+		&i.Role,
+		&i.HeadscaleUserID,
+		&i.UpstreamGroups,
+		&i.JoinKey,
+		&i.PendingApproval,
+	)
+	return i, err
+}
+
 const getUserByID = `-- name: GetUserByID :one
 SELECT id, organization_id, provider, provider_user_id, email, name, avatar_url, created_at, updated_at, email_verified, last_login_at, role, headscale_user_id, upstream_groups, join_key, pending_approval FROM users WHERE id = ?
 `

@@ -198,7 +198,10 @@ function MemberRow({
               onClick={async () => {
                 const ok = await confirm({
                   title: `Transfer ownership to ${m.name}?`,
-                  consequences: ['You will become an admin.'],
+                  consequences: [
+                    'You will become an admin.',
+                    "Auto-join turns off unless it's for the new owner's company.",
+                  ],
                   confirmLabel: 'Transfer ownership',
                 })
                 if (ok) run(() => transferOwnership(m.id))

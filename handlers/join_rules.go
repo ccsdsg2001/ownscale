@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -30,7 +31,11 @@ func joinKey(u goth.User) string {
 		if at < 0 {
 			return ""
 		}
-		return strings.ToLower(u.Email[at+1:])
+		domain := strings.ToLower(u.Email[at+1:])
+		if isPublicDomain(domain) {
+			return ""
+		}
+		return domain
 	}
 	return ""
 }
@@ -52,9 +57,20 @@ func toJoinRule(r sqlcgen.OrgJoinRule) joinRule {
 	}
 }
 
+// ownerDomain returns the company domain of orgID's owner, or "" if their
+// login proves none. An organization's company is its owner's, so one owned
+// by a personal account can't take in a company's people.
+func (h *Handlers) ownerDomain(ctx context.Context, orgID string) (string, error) {
+	owner, err := h.queries.GetOrganizationOwner(ctx, orgID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return owner.JoinKey, err
+}
+
 // ListJoinRules handles GET /api/join-rules. Managers only. claimable is
-// the rule the caller may add: only their own login's company, so nobody
-// can claim a domain they don't belong to.
+// the rule the caller may add: their own login's company, if it's also the
+// owner's.
 func (h *Handlers) ListJoinRules(w http.ResponseWriter, r *http.Request) {
 	caller, org, r, ok := h.callerAndOrg(w, r)
 	if !ok {
@@ -73,19 +89,26 @@ func (h *Handlers) ListJoinRules(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		rules = append(rules, toJoinRule(row))
 	}
+	ownerDomain, err := h.ownerDomain(r.Context(), org.ID)
+	if err != nil {
+		h.serverError(w, r, err)
+		return
+	}
 	var claimable *joinRule
-	if caller.JoinKey != "" {
+	if caller.JoinKey != "" && caller.JoinKey == ownerDomain {
 		claimable = &joinRule{Provider: caller.Provider, Domain: caller.JoinKey}
 	}
 	h.writeJSON(w, http.StatusOK, map[string]any{
-		"rules":     rules,
-		"claimable": claimable,
+		"rules":       rules,
+		"claimable":   claimable,
+		"ownerDomain": ownerDomain,
 	})
 }
 
 // CreateJoinRule handles POST /api/join-rules. Managers only. It lets
 // anyone whose login proves the same company as the caller's sign up into
-// the caller's organization, pending approval.
+// the caller's organization, pending approval. The company must also be the
+// owner's.
 func (h *Handlers) CreateJoinRule(w http.ResponseWriter, r *http.Request) {
 	caller, org, r, ok := h.callerAndOrg(w, r)
 	if !ok {
@@ -97,6 +120,15 @@ func (h *Handlers) CreateJoinRule(w http.ResponseWriter, r *http.Request) {
 	}
 	if caller.JoinKey == "" {
 		h.writeError(w, http.StatusBadRequest, "your login doesn't identify a company domain")
+		return
+	}
+	ownerDomain, err := h.ownerDomain(r.Context(), org.ID)
+	if err != nil {
+		h.serverError(w, r, err)
+		return
+	}
+	if caller.JoinKey != ownerDomain {
+		h.writeError(w, http.StatusForbidden, "auto-join is only available for the company of the organization's owner")
 		return
 	}
 	existing, err := h.queries.GetJoinRule(r.Context(), sqlcgen.GetJoinRuleParams{

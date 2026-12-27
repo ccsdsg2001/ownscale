@@ -9,6 +9,10 @@ SELECT * FROM org_join_rules WHERE provider = ? AND match_value = ?;
 -- name: ListJoinRulesByOrganization :many
 SELECT * FROM org_join_rules WHERE organization_id = ? ORDER BY created_at;
 
+-- name: DeleteJoinRulesExceptDomain :exec
+DELETE FROM org_join_rules
+WHERE organization_id = ? AND match_value != ?;
+
 -- name: DeleteJoinRule :execrows
 DELETE FROM org_join_rules
 WHERE organization_id = ? AND provider = ? AND match_value = ?;

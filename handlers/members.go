@@ -270,25 +270,31 @@ func (h *Handlers) TransferOwnership(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, "you already own this organization")
 		return
 	}
-	if err := h.swapOwner(r.Context(), caller.ID, target.ID); err != nil {
+	if err := h.swapOwner(r.Context(), caller.ID, target); err != nil {
 		h.serverError(w, r, err)
 		return
 	}
 	h.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// swapOwner makes newOwnerID the owner and ownerID an admin, both or
-// neither.
-func (h *Handlers) swapOwner(ctx context.Context, ownerID, newOwnerID string) error {
+// swapOwner makes newOwner the owner and ownerID an admin, and turns off
+// auto-join for companies that aren't newOwner's. All or nothing.
+func (h *Handlers) swapOwner(ctx context.Context, ownerID string, newOwner sqlcgen.User) error {
 	q, commit, rollback, err := h.queries.StartTx(ctx)
 	if err != nil {
 		return err
 	}
 	defer rollback()
-	if err := q.UpdateUserRole(ctx, sqlcgen.UpdateUserRoleParams{Role: RoleOwner, ID: newOwnerID}); err != nil {
+	if err := q.UpdateUserRole(ctx, sqlcgen.UpdateUserRoleParams{Role: RoleOwner, ID: newOwner.ID}); err != nil {
 		return err
 	}
 	if err := q.UpdateUserRole(ctx, sqlcgen.UpdateUserRoleParams{Role: RoleAdmin, ID: ownerID}); err != nil {
+		return err
+	}
+	if err := q.DeleteJoinRulesExceptDomain(ctx, sqlcgen.DeleteJoinRulesExceptDomainParams{
+		OrganizationID: newOwner.OrganizationID,
+		MatchValue:     newOwner.JoinKey,
+	}); err != nil {
 		return err
 	}
 	return commit()

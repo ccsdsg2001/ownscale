@@ -425,8 +425,11 @@ export interface JoinRule {
 
 export interface JoinRulesResponse {
   rules: JoinRule[]
-  // The rule the caller may add (only their own login's domain), if any.
+  // The rule the caller may add, if any: their own login's domain, when it's
+  // also the owner's.
   claimable: JoinRule | null
+  // The company domain of the owner's login, or '' if it proves none.
+  ownerDomain: string
 }
 
 export function listJoinRules(signal?: AbortSignal) {

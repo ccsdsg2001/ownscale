@@ -125,3 +125,8 @@ staticPasswords:
     hash: "$2b$12$393bqrQ./sduEOViwHyF7.1JBDkXUkUfFze/dj2P0GP7/Cgx4R3WW"
     username: "colleague"
     userID: "b7d2f0c4-6a15-4e3b-9f28-000000000002"
+  # A public email domain, which auto-join doesn't accept as a company.
+  - email: "ownscale-e2e@gmail.com"
+    hash: "$2b$12$393bqrQ./sduEOViwHyF7.1JBDkXUkUfFze/dj2P0GP7/Cgx4R3WW"
+    username: "ownscale-e2e"
+    userID: "b7d2f0c4-6a15-4e3b-9f28-000000000003"
