@@ -50,9 +50,9 @@ func (h *Handlers) ListAuthKeys(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// maxExpiryDays keeps a key's lifetime far from overflowing time.Duration,
-// which would put the expiration in the past.
-const maxExpiryDays = 36500
+// maxExpiryDays matches Tailscale's limit, so a leaked or forgotten key stops
+// registering devices within a bounded time.
+const maxExpiryDays = 90
 
 // CreateAuthKey handles POST /api/auth-keys. The request body must set
 // either memberId (the member owning the key) or a non-empty aclTags (for

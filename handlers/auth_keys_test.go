@@ -46,7 +46,7 @@ func TestCreateAuthKeyValidation(t *testing.T) {
 	}{
 		{name: "requires user or tags", body: `{"expiryDays":90}`},
 		{name: "requires expiry days", body: `{"memberId":"1","expiryDays":0}`},
-		{name: "rejects overflowing expiry", body: `{"memberId":"1","expiryDays":106752}`},
+		{name: "rejects expiry over 90 days", body: `{"memberId":"1","expiryDays":91}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

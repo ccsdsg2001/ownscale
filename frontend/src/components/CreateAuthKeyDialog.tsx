@@ -163,11 +163,11 @@ export default function CreateAuthKeyDialog({
             )}
 
             <fieldset className="fieldset">
-              <legend className="fieldset-legend">Expires in (days)</legend>
+              <legend className="fieldset-legend">Expires in (days, up to 90)</legend>
               <input
                 type="number"
                 min={1}
-                max={36500}
+                max={90}
                 className="input input-bordered w-full"
                 value={expiryDays}
                 onChange={(e) => setExpiryDays(Number(e.target.value))}

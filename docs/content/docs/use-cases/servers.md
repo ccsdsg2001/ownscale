@@ -18,6 +18,9 @@ signing in.
    tailscale up --login-server=https://<org>.<BASE_DOMAIN> --authkey=<key>
    ```
 
+A pre-auth key lasts at most 90 days. When it expires, devices it already
+registered stay connected, but you need a new key to register more.
+
 Servers' node keys expire after 180 days like any device's, and they then
 need to sign in again. To avoid that, choose **Disable key expiry** in the
 device's menu on **Devices**. Devices that sign in with a tag don't expire.
@@ -36,7 +39,8 @@ login server. The login server can be found on the
    only** with a tag such as `tag:ci`, and allow that tag what the job needs
    in the [access control policy](/console/access-control).
 2. In the GitHub repository, add the key as an Actions secret named
-   `OWNSCALE_AUTHKEY`.
+   `OWNSCALE_AUTHKEY`. Replace it before the key expires, or the workflow can
+   no longer connect.
 3. Add the action to the workflow, with your login server in `args`:
 
    ```yaml
