@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 
 	"github.com/peterbourgon/ff/v4"
+	"github.com/pressly/goose/v3"
 	"github.com/rs/zerolog"
 
 	"github.com/gabriel-vasile/ownscale/config"
@@ -41,6 +42,9 @@ func checkOrganizations(ctx context.Context, out io.Writer, cfg *config.Config, 
 	defer pool.Close()
 	provider, err := gooseProvider(pool)
 	if err != nil {
+		return err
+	}
+	if err := checkNotNewer(ctx, provider); err != nil {
 		return err
 	}
 	if _, err := provider.Up(ctx); err != nil {
@@ -85,6 +89,23 @@ func checkOrganizations(ctx context.Context, out io.Writer, cfg *config.Config, 
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d of %d organizations would not start", failed, len(organizations))
+	}
+	return nil
+}
+
+// checkNotNewer fails if provider's database has migrations this version
+// doesn't know. Up ignores them, but they may have removed columns this
+// version's queries need.
+func checkNotNewer(ctx context.Context, provider *goose.Provider) error {
+	current, err := provider.GetDBVersion(ctx)
+	if err != nil {
+		return fmt.Errorf("database version: %w", err)
+	}
+	sources := provider.ListSources()
+	latest := sources[len(sources)-1].Version
+	if current > latest {
+		return fmt.Errorf("database is at migration %d, newer than this version's latest, %d: "+
+			"back it up and run \"osa migrate down\" with the newer version first", current, latest)
 	}
 	return nil
 }
@@ -137,7 +158,9 @@ func newCheckOrganizationsCommand(parent *ff.FlagSet) *ff.Command {
 counts as a valid config. After such a version of Headscale is released,
 the organizations running an invalid config would refuse to start up.
 To avoid the situation where organizations are down and just some
-errors are logged, the check command validates the configs`,
+errors are logged, the check command validates the configs.
+It also fails if a newer version has migrated the database, as this
+version may not work with it.`,
 		Flags: flags,
 		Exec: func(ctx context.Context, args []string) error {
 			if len(args) != 0 {
