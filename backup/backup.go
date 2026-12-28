@@ -10,9 +10,11 @@ package backup
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -108,10 +110,14 @@ func (r *Replicator) Remove(ctx context.Context, relPath string) (err error) {
 	if r == nil || r.store == nil {
 		return nil
 	}
-	if err := r.store.UnregisterDB(ctx, filepath.Join(r.dataDir, relPath)); err != nil {
-		return err
-	}
-	return deleteReplica(ctx, r.cfg, relPath)
+	path := filepath.Join(r.dataDir, relPath)
+	// UnregisterDB drops the database even if its final sync fails, so
+	// clean up regardless.
+	closeErr := r.store.UnregisterDB(ctx, path)
+	// Litestream's local state only matches the deleted replica: left next
+	// to a renamed database, nothing gets uploaded to its new replica.
+	stateErr := os.RemoveAll(litestream.NewDB(path).MetaPath())
+	return errors.Join(closeErr, stateErr, deleteReplica(ctx, r.cfg, relPath))
 }
 
 // deleteReplica deletes the replica of the database at relPath. It's a
