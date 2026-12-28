@@ -172,11 +172,11 @@ deploy).
 
 Each run issues a Let's Encrypt certificate for a new hostname, which counts
 towards the org's `CERTS_PER_ORG_PER_WEEK` and Let's Encrypt's own limits, so
-it's skipped unless opted in per base domain with `EXTRA_TESTS`, a
-comma-separated list of `<base domain>:<test>` entries:
+it's skipped unless opted in with `EXTRA_TESTS`, a comma-separated list of
+test names:
 
 ```sh
-EXTRA_TESTS=beastbb.bond:serve make e2e-remote-serve
+EXTRA_TESTS=serve make e2e-remote-serve
 ```
 
 Stacks without a DNS provider (like the local one) can't issue certificates.

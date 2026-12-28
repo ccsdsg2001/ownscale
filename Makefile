@@ -237,8 +237,7 @@ REMOTE_E2E_ENV = E2E_BASE_URL=https://console.$(REMOTE_BASE_DOMAIN) E2E_BASE_DOM
 e2e-remote: ## Run the suites against REMOTE_BASE_DOMAIN
 	$(REMOTE_E2E_ENV) $(MAKE) e2e-frontend e2e-connectivity e2e-remote-serve
 
-# Each run issues a certificate, so it's skipped unless EXTRA_TESTS has
-# $(REMOTE_BASE_DOMAIN):serve.
+# Each run issues a certificate, so it's skipped unless EXTRA_TESTS has serve.
 e2e-remote-serve: ## Run the serve suite against REMOTE_BASE_DOMAIN
 	mkdir -p bin/connectivity-work
 	$(REMOTE_E2E_ENV) $(CONNECTIVITY_ENV) npm --prefix e2e/frontend run test:serve
