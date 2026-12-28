@@ -1,11 +1,14 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/markbates/goth"
 	"github.com/markbates/goth/gothic"
@@ -278,5 +281,102 @@ func TestRegisterMicrosoft(t *testing.T) {
 	}
 	if _, err := goth.GetProvider(MicrosoftProviderName); err != nil {
 		t.Errorf("GetProvider(%q) after RegisterMicrosoft: %v", MicrosoftProviderName, err)
+	}
+}
+
+// TestCallbackAfterOtherLoginsStarted checks that logins started with other
+// providers and abandoned don't make the session cookie too long for the
+// tokens of the one that completes.
+func TestCallbackAfterOtherLoginsStarted(t *testing.T) {
+	random := func(n int) string {
+		b := make([]byte, n)
+		_, _ = rand.Read(b)
+		return base64.RawURLEncoding.EncodeToString(b)
+	}
+	mux := http.NewServeMux()
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer":                 srv.URL,
+			"authorization_endpoint": srv.URL + "/auth",
+			"token_endpoint":         srv.URL + "/token",
+		})
+	})
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		claims, _ := json.Marshal(map[string]any{
+			"iss": srv.URL, "aud": "client-id", "sub": "alice", "email": "alice@example.com",
+			"exp": time.Now().Add(time.Hour).Unix(),
+		})
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"access_token": random(700),
+			"token_type":   "Bearer",
+			"id_token":     "e30." + base64.RawURLEncoding.EncodeToString(claims) + "." + random(256),
+		})
+	})
+
+	setupSessions()
+	const callback = "https://example.com/auth/callback"
+	for _, err := range []error{
+		RegisterUpstreamOIDC(srv.URL, "client-id", "client-secret", callback),
+		RegisterGoogle("client-id", "client-secret", callback),
+		RegisterMicrosoft("client-id", "client-secret", callback),
+		RegisterGitHub("client-id", "client-secret", callback),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tests := []struct {
+		name    string
+		started []string
+	}{
+		{"only this login", []string{UpstreamProviderName}},
+		{"every provider", []string{GitHubProviderName, GoogleProviderName, MicrosoftProviderName, UpstreamProviderName}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var user goth.User
+			var callbackErr error
+			app := http.NewServeMux()
+			app.HandleFunc("GET /auth/{provider}", gothic.BeginAuthHandler)
+			app.HandleFunc("GET /auth/{provider}/callback", func(w http.ResponseWriter, r *http.Request) {
+				user, callbackErr = gothic.CompleteUserAuth(w, r)
+			})
+
+			cookies := map[string]*http.Cookie{}
+			get := func(target string) *http.Response {
+				req := httptest.NewRequest(http.MethodGet, target, nil)
+				for _, c := range cookies {
+					req.AddCookie(c)
+				}
+				rec := httptest.NewRecorder()
+				app.ServeHTTP(rec, req)
+				res := rec.Result()
+				for _, c := range res.Cookies() {
+					cookies[c.Name] = c
+				}
+				return res
+			}
+
+			var state string
+			for _, provider := range tt.started {
+				res := get("/auth/" + provider)
+				location, err := res.Location()
+				if err != nil {
+					t.Fatalf("start %s login: status %d: %v", provider, res.StatusCode, err)
+				}
+				state = location.Query().Get("state")
+			}
+			get("/auth/" + UpstreamProviderName + "/callback?code=code&state=" + url.QueryEscape(state))
+			if callbackErr != nil {
+				t.Fatalf("CompleteUserAuth: %v", callbackErr)
+			}
+			if user.Email != "alice@example.com" {
+				t.Errorf("Email = %q, want alice@example.com", user.Email)
+			}
+		})
 	}
 }
