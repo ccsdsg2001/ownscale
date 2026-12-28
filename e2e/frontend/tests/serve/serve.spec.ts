@@ -11,7 +11,7 @@ test('a device gets a trusted HTTPS certificate for its MagicDNS name', async ({
   page,
   account,
 }) => {
-  test.skip(!extraTestEnabled('serve'), 'set EXTRA_TESTS=<base domain>:serve to run')
+  test.skip(!extraTestEnabled('serve'), 'set EXTRA_TESTS=serve to run')
   test.setTimeout(8 * 60_000)
 
   const original = await getPolicy(page)
