@@ -115,6 +115,10 @@ Other useful commands (from `e2e/frontend/`):
   All three accounts are deleted afterwards. Deployed stacks' Dex needs these
   users too. After pulling a change to `etc/dex/config.yaml`, run
   `docker compose restart dex`.
+- `membership.spec.ts` covers members leaving: suspending one stops traffic
+  between two real devices, voids a device login they haven't confirmed yet and
+  refuses their sign-in, and restoring them lets
+  them add a working device while the old one stays logged out.
 - `login-server.spec.ts` renames a throwaway passkey user's organization
   (which has no devices) from the dialog on Devices, checks the new login
   server answers and the old one is gone, then deletes the account. It also

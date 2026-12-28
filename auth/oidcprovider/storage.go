@@ -13,6 +13,7 @@ import (
 	"github.com/rs/xid"
 	"golang.org/x/crypto/bcrypt"
 
+	"github.com/gabriel-vasile/ownscale/auth"
 	"github.com/gabriel-vasile/ownscale/db/sqlcgen"
 	"github.com/gabriel-vasile/ownscale/derrors"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
@@ -76,14 +77,10 @@ func (s *Storage) SetLoginURL(loginURL func(string) string) {
 // an organization they don't belong to.
 var ErrNotMember = errors.New("user is not a member of the client's organization")
 
-// ErrPendingApproval is returned when a member who joined through a join
-// rule tries to sign in to headscale before a manager approved them.
-var ErrPendingApproval = errors.New("user is waiting for approval")
-
 // AuthorizeAuthRequest marks a pending auth request as completed for userID.
 // It returns ErrNotMember if userID doesn't belong to the organization that
-// owns the request's client, and ErrPendingApproval if they aren't approved
-// yet.
+// owns the request's client, and auth.Blocked's error if they can't use
+// their account.
 func (s *Storage) AuthorizeAuthRequest(ctx context.Context, id, userID string) (err error) {
 	defer derrors.Wrap(&err, "s.AuthorizeAuthRequest(%q, %q)", id, userID)
 
@@ -127,10 +124,7 @@ func (s *Storage) checkMember(ctx context.Context, clientID, userID string) erro
 	if user.OrganizationID != client.OrganizationID {
 		return ErrNotMember
 	}
-	if user.PendingApproval != 0 {
-		return ErrPendingApproval
-	}
-	return nil
+	return auth.Blocked(user)
 }
 
 func (s *Storage) cleanupLoop() {
@@ -458,6 +452,10 @@ func (s *Storage) setUserinfo(ctx context.Context, userinfo *oidc.UserInfo, user
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("user not found")
 		}
+		return err
+	}
+	// They may have been suspended since the login was authorized.
+	if err := auth.Blocked(user); err != nil {
 		return err
 	}
 	for _, scope := range scopes {

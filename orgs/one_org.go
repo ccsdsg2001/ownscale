@@ -68,6 +68,13 @@ func (o *OrgService) Sleep(ctx context.Context) (err error) {
 	return o.sleep(ctx)
 }
 
+// Restart restarts o's headscale, or starts it if it sleeps. That closes
+// device connections and forgets the logins still waiting to be confirmed.
+func (o *OrgService) Restart(ctx context.Context) (err error) {
+	defer derrors.Wrap(&err, "o.Restart(%q)", o.subdomain)
+	return o.restart(ctx)
+}
+
 func (o *OrgService) getHeadscaleConfig(ctx context.Context) (_ *HeadscaleConfig, err error) {
 	defer derrors.Wrap(&err, "o.getHeadscaleConfig(%q)", o.orgID)
 

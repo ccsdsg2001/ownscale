@@ -18,3 +18,6 @@ WHERE id = ? AND accepted_at IS NULL;
 
 -- name: DeleteInvite :exec
 DELETE FROM invites WHERE id = ?;
+
+-- name: DeletePendingInvitesByCreator :exec
+DELETE FROM invites WHERE created_by = ? AND accepted_at IS NULL;

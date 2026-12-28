@@ -11,6 +11,7 @@ import (
 
 	"github.com/markbates/goth/gothic"
 
+	"github.com/gabriel-vasile/ownscale/auth"
 	"github.com/gabriel-vasile/ownscale/config"
 	"github.com/gabriel-vasile/ownscale/db/sqlcgen"
 	"github.com/gabriel-vasile/ownscale/derrors"
@@ -108,8 +109,9 @@ func (p *authorizingProvider) ValidateAuthRequest(ctx context.Context, authReq *
 		return subject, nil
 	}
 	if sessionUserID, _ := ctx.Value(sessionUserKey{}).(string); sessionUserID != "" {
-		// A non-member is sent to the login page to pick another account.
-		if err := p.storage.checkMember(ctx, authReq.ClientID, sessionUserID); errors.Is(err, ErrNotMember) || errors.Is(err, ErrPendingApproval) {
+		err := p.storage.checkMember(ctx, authReq.ClientID, sessionUserID)
+		if errors.Is(err, ErrNotMember) || errors.Is(err, auth.ErrPendingApproval) || errors.Is(err, auth.ErrSuspended) {
+			// They are sent to the login page to pick another account.
 			return subject, nil
 		} else if err != nil {
 			return "", oidc.ErrServerError().WithParent(err)
