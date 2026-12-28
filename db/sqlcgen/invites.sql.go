@@ -62,6 +62,15 @@ func (q *Queries) DeleteInvite(ctx context.Context, id string) error {
 	return err
 }
 
+const deletePendingInvitesByCreator = `-- name: DeletePendingInvitesByCreator :exec
+DELETE FROM invites WHERE created_by = ? AND accepted_at IS NULL
+`
+
+func (q *Queries) DeletePendingInvitesByCreator(ctx context.Context, createdBy string) error {
+	_, err := q.db.ExecContext(ctx, deletePendingInvitesByCreator, createdBy)
+	return err
+}
+
 const getInvite = `-- name: GetInvite :one
 SELECT id, organization_id, name, role, token, created_by, created_at, expires_at, accepted_at, accepted_by_user_id FROM invites WHERE id = ?
 `

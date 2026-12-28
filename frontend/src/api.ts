@@ -24,6 +24,8 @@ export interface User {
   JoinKey: string
   // Non-zero while the user waits for a manager to approve them.
   PendingApproval: number
+  // Non-zero while the user is suspended.
+  Suspended: number
 }
 
 // isPasskeyEmail reports whether email is the synthetic address a passkey
@@ -326,6 +328,7 @@ export interface Member {
   email: string
   role: Role
   pending: boolean
+  suspended: boolean
 }
 
 export interface MembersResponse {
@@ -343,6 +346,13 @@ export function updateMemberRole(id: string, role: Role) {
   return request<{ ok: boolean }>(`/api/members/${id}/role`, {
     method: 'POST',
     body: JSON.stringify({ role }),
+  })
+}
+
+// Suspending also logs out the member's devices.
+export function setMemberSuspended(id: string, suspended: boolean) {
+  return request<{ ok: boolean }>(`/api/members/${id}/${suspended ? 'suspend' : 'restore'}`, {
+    method: 'POST',
   })
 }
 
