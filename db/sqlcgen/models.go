@@ -87,7 +87,6 @@ type User struct {
 	LastLoginAt     sql.NullTime
 	Role            string
 	HeadscaleUserID string `json:"-"`
-	UpstreamGroups  string
 	JoinKey         string
 	PendingApproval int64
 	Suspended       int64
