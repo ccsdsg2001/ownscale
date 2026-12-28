@@ -114,6 +114,57 @@ func TestReplicateAndRestore(t *testing.T) {
 	}
 }
 
+// A renamed database carries its directory to a new, empty replica.
+func TestReplicateRenamed(t *testing.T) {
+	ctx := t.Context()
+	cfg := fileConfig(t)
+	dataDir := t.TempDir()
+	oldPath := filepath.Join("old", "db.sqlite")
+	newPath := filepath.Join("new", "db.sqlite")
+	r, err := New(ctx, cfg, dataDir, discardLogger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close(ctx) })
+
+	// Litestream drops its first local file once a later one is uploaded.
+	pool := writeNames(t, dataDir, oldPath, "alice")
+	if err := r.Add(oldPath); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"bob", "carol"} {
+		if _, err := r.store.SyncDB(ctx, filepath.Join(dataDir, oldPath), true); err != nil {
+			t.Fatal(err)
+		}
+		writeNames(t, dataDir, oldPath, name)
+	}
+	if err := pool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Remove(ctx, oldPath); err != nil {
+		t.Fatalf("Remove: %v", err)
+	}
+	if err := os.Rename(filepath.Join(dataDir, "old"), filepath.Join(dataDir, "new")); err != nil {
+		t.Fatal(err)
+	}
+
+	writeNames(t, dataDir, newPath, "dave")
+	if err := r.Add(newPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.store.SyncDB(ctx, filepath.Join(dataDir, newPath), true); err != nil {
+		t.Fatalf("SyncDB: %v", err)
+	}
+	restoreDir := t.TempDir()
+	if err := Restore(ctx, cfg, io.Discard, restoreDir, newPath); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	want := []string{"alice", "bob", "carol", "dave"}
+	if got := readNames(t, filepath.Join(restoreDir, newPath)); !slices.Equal(got, want) {
+		t.Errorf("restored names = %v, want %v", got, want)
+	}
+}
+
 func TestRestore(t *testing.T) {
 	ctx := context.Background()
 	backedUp := fileConfig(t)
