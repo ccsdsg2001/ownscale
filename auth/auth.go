@@ -57,7 +57,14 @@ func (s hostPrefixStore) Get(r *http.Request, name string) (*sessions.Session, e
 }
 
 func (s hostPrefixStore) New(r *http.Request, name string) (*sessions.Session, error) {
-	return s.CookieStore.New(r, "__Host-"+name)
+	sess, err := s.CookieStore.New(r, "__Host-"+name)
+	// Clicking on each Login with ... button and returning back
+	// without finalizing the login made goth increase the size of the cookie
+	// past max 4096.
+	if strings.HasSuffix(r.URL.Path, "/callback") {
+		clear(sess.Values)
+	}
+	return sess, err
 }
 
 // RegisterUpstreamOIDC enables login through a generic OIDC provider.
