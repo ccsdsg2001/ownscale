@@ -50,8 +50,8 @@ Supported providers:
 Users need at least one way to sign in. Passkeys always work. You can add
 any of the following:
 
-- an **OpenID Connect provider** such as Okta, Keycloak, Authentik, Dex,
-  Google Workspace or Entra ID;
+- up to two **OpenID Connect providers** such as Okta, Keycloak, Authentik,
+  Dex, Google Workspace or Entra ID;
 - **Google**, **Microsoft** or **GitHub** OAuth apps.
 
 ## Optional

@@ -10,7 +10,7 @@ function session(identity: (typeof identities)[number]): Parameters<typeof valid
       Name: identity.name,
       Role: 'owner',
       OrganizationID: 'org',
-      Provider: 'oidc',
+      Provider: 'oidc1',
       ProviderUserID: 'fixture',
       AvatarUrl: '',
       CreatedAt: '',

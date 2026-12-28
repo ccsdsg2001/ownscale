@@ -29,7 +29,7 @@ import (
 
 // newTestOIDCServer spins up a minimal OIDC discovery server so
 // auth.RegisterUpstreamOIDC (and therefore gothic.BeginAuthHandler) has a
-// real "oidc" provider to work with in BeginAuth tests.
+// real "oidc1" provider to work with in BeginAuth tests.
 func newTestOIDCServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -48,13 +48,13 @@ func newTestOIDCServer(t *testing.T) *httptest.Server {
 	return srv
 }
 
-// registerTestOIDCProvider registers a real "oidc" goth provider (backed by
+// registerTestOIDCProvider registers a real "oidc1" goth provider (backed by
 // a fake discovery server) so gothic.BeginAuthHandler has something to
 // redirect to.
 func registerTestOIDCProvider(t *testing.T) {
 	t.Helper()
 	srv := newTestOIDCServer(t)
-	if err := auth.RegisterUpstreamOIDC(srv.URL, "client-id", "client-secret", "https://example.com/auth/oidc/callback"); err != nil {
+	if err := auth.RegisterUpstreamOIDC(auth.UpstreamProviderName1, srv.URL, "client-id", "client-secret", "https://example.com/auth/oidc1/callback"); err != nil {
 		t.Fatalf("RegisterUpstreamOIDC: %v", err)
 	}
 }
@@ -69,8 +69,8 @@ func TestBeginAuthSetsNextCookie(t *testing.T) {
 	registerTestOIDCProvider(t)
 	h, _ := newTestHandlers(t)
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/oidc?next="+"%2Finvite%2Ftesttoken", nil)
-	req.SetPathValue("provider", "oidc")
+	req := httptest.NewRequest(http.MethodGet, "/auth/oidc1?next="+"%2Finvite%2Ftesttoken", nil)
+	req.SetPathValue("provider", "oidc1")
 	rec := httptest.NewRecorder()
 
 	h.BeginAuth(rec, req)
@@ -103,8 +103,8 @@ func TestBeginAuthNoNextParam(t *testing.T) {
 	registerTestOIDCProvider(t)
 	h, _ := newTestHandlers(t)
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/oidc", nil)
-	req.SetPathValue("provider", "oidc")
+	req := httptest.NewRequest(http.MethodGet, "/auth/oidc1", nil)
+	req.SetPathValue("provider", "oidc1")
 	rec := httptest.NewRecorder()
 
 	h.BeginAuth(rec, req)
@@ -129,7 +129,7 @@ func TestAuthCallbackRedirectsToNextCookie(t *testing.T) {
 	t.Cleanup(func() { gothic.CompleteUserAuth = orig })
 	gothic.CompleteUserAuth = func(w http.ResponseWriter, r *http.Request) (goth.User, error) {
 		return goth.User{
-			Provider:  "oidc",
+			Provider:  "oidc1",
 			UserID:    user.ProviderUserID,
 			Email:     user.Email,
 			Name:      user.Name,
@@ -137,7 +137,7 @@ func TestAuthCallbackRedirectsToNextCookie(t *testing.T) {
 		}, nil
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+	req := httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil)
 	req.AddCookie(&http.Cookie{Name: nextCookieName, Value: "/invite/testtoken"})
 	rec := httptest.NewRecorder()
 
@@ -174,7 +174,7 @@ func TestAuthCallbackNoNextCookieFallsBackToRoot(t *testing.T) {
 	t.Cleanup(func() { gothic.CompleteUserAuth = orig })
 	gothic.CompleteUserAuth = func(w http.ResponseWriter, r *http.Request) (goth.User, error) {
 		return goth.User{
-			Provider:  "oidc",
+			Provider:  "oidc1",
 			UserID:    user.ProviderUserID,
 			Email:     user.Email,
 			Name:      user.Name,
@@ -182,7 +182,7 @@ func TestAuthCallbackNoNextCookieFallsBackToRoot(t *testing.T) {
 		}, nil
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+	req := httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil)
 	rec := httptest.NewRecorder()
 
 	h.AuthCallback(rec, req)
@@ -249,14 +249,14 @@ func TestAuthCallbackAutoAssignsOrganization(t *testing.T) {
 	t.Cleanup(func() { gothic.CompleteUserAuth = orig })
 	gothic.CompleteUserAuth = func(w http.ResponseWriter, r *http.Request) (goth.User, error) {
 		return goth.User{
-			Provider: "oidc",
+			Provider: "oidc1",
 			UserID:   "new-user-id",
 			Email:    "new-user@example.com",
 			Name:     "New User",
 		}, nil
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+	req := httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil)
 	rec := httptest.NewRecorder()
 
 	h.AuthCallback(rec, req)
@@ -266,7 +266,7 @@ func TestAuthCallbackAutoAssignsOrganization(t *testing.T) {
 	}
 
 	user, err := queries.GetUserByProvider(t.Context(), sqlcgen.GetUserByProviderParams{
-		Provider:       "oidc",
+		Provider:       "oidc1",
 		ProviderUserID: "new-user-id",
 	})
 	if err != nil {
@@ -319,14 +319,14 @@ func TestAuthCallbackAssignsInvitedOrganization(t *testing.T) {
 	t.Cleanup(func() { gothic.CompleteUserAuth = orig })
 	gothic.CompleteUserAuth = func(w http.ResponseWriter, r *http.Request) (goth.User, error) {
 		return goth.User{
-			Provider: "oidc",
+			Provider: "oidc1",
 			UserID:   "invitee-user-id",
 			Email:    "invitee@example.com",
 			Name:     "Invitee User",
 		}, nil
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+	req := httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil)
 	req.AddCookie(&http.Cookie{Name: nextCookieName, Value: "/invite/testtoken"})
 	rec := httptest.NewRecorder()
 
@@ -340,7 +340,7 @@ func TestAuthCallbackAssignsInvitedOrganization(t *testing.T) {
 	}
 
 	user, err := queries.GetUserByProvider(t.Context(), sqlcgen.GetUserByProviderParams{
-		Provider:       "oidc",
+		Provider:       "oidc1",
 		ProviderUserID: "invitee-user-id",
 	})
 	if err != nil {
@@ -396,10 +396,10 @@ func TestAuthCallbackMaxOrgs(t *testing.T) {
 			orig := gothic.CompleteUserAuth
 			t.Cleanup(func() { gothic.CompleteUserAuth = orig })
 			gothic.CompleteUserAuth = func(w http.ResponseWriter, r *http.Request) (goth.User, error) {
-				return goth.User{Provider: "oidc", UserID: "second-user-id", Email: "second@example.com", Name: "Second"}, nil
+				return goth.User{Provider: "oidc1", UserID: "second-user-id", Email: "second@example.com", Name: "Second"}, nil
 			}
 
-			req := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+			req := httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil)
 			if tt.next != "" {
 				req.AddCookie(&http.Cookie{Name: nextCookieName, Value: tt.next})
 			}
@@ -410,7 +410,7 @@ func TestAuthCallbackMaxOrgs(t *testing.T) {
 				t.Fatalf("status = %d, want %d; body=%s", rec.Code, tt.wantStatus, rec.Body.String())
 			}
 			user, err := queries.GetUserByProvider(t.Context(), sqlcgen.GetUserByProviderParams{
-				Provider:       "oidc",
+				Provider:       "oidc1",
 				ProviderUserID: "second-user-id",
 			})
 			switch {
@@ -440,14 +440,14 @@ func TestAuthCallbackRejectsInvalidInvite(t *testing.T) {
 	t.Cleanup(func() { gothic.CompleteUserAuth = orig })
 	gothic.CompleteUserAuth = func(w http.ResponseWriter, r *http.Request) (goth.User, error) {
 		return goth.User{
-			Provider: "oidc",
+			Provider: "oidc1",
 			UserID:   "invitee-user-id",
 			Email:    "invitee@example.com",
 			Name:     "Invitee User",
 		}, nil
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+	req := httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil)
 	req.AddCookie(&http.Cookie{Name: nextCookieName, Value: "/invite/no-such-token"})
 	rec := httptest.NewRecorder()
 
@@ -457,7 +457,7 @@ func TestAuthCallbackRejectsInvalidInvite(t *testing.T) {
 		t.Fatalf("status = %d, want %d; body=%s", rec.Code, http.StatusGone, rec.Body.String())
 	}
 	if _, err := queries.GetUserByProvider(t.Context(), sqlcgen.GetUserByProviderParams{
-		Provider:       "oidc",
+		Provider:       "oidc1",
 		ProviderUserID: "invitee-user-id",
 	}); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("GetUserByProvider: err = %v, want sql.ErrNoRows (no account should be created)", err)
@@ -615,9 +615,9 @@ func TestAuthProviders(t *testing.T) {
 	h, err := New(queries, &config.Config{
 		DataDir: t.TempDir(),
 		Auth: config.AuthConfig{
-			UpstreamOIDC: config.UpstreamOIDCConfig{Issuer: "https://idp.example.com", ClientID: "oidc-id"},
-			Google:       config.GoogleConfig{ClientID: "google-id"},
-			GitHub:       config.GitHubConfig{ClientID: "github-id"},
+			UpstreamOIDC1: config.UpstreamOIDCConfig{Issuer: "https://idp.example.com", ClientID: "oidc-id", Label: "SSO"},
+			Google:        config.GoogleConfig{ClientID: "google-id"},
+			GitHub:        config.GitHubConfig{ClientID: "github-id"},
 			// Microsoft left unset: Enabled() should report false.
 		},
 	}, nil, slog.New(slog.DiscardHandler), nil)
@@ -632,13 +632,19 @@ func TestAuthProviders(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	var got map[string]bool
+	var got struct {
+		OIDC      []oidcProviderStatus `json:"oidc"`
+		Google    bool                 `json:"google"`
+		Microsoft bool                 `json:"microsoft"`
+		GitHub    bool                 `json:"github"`
+		Passkey   bool                 `json:"passkey"`
+	}
 	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	want := map[string]bool{"oidc": true, "google": true, "microsoft": false, "github": true, "passkey": true}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("AuthProviders response = %+v, want %+v", got, want)
+	wantOIDC := []oidcProviderStatus{{Name: "oidc1", Label: "SSO"}}
+	if !reflect.DeepEqual(got.OIDC, wantOIDC) || !got.Google || got.Microsoft || !got.GitHub || !got.Passkey {
+		t.Errorf("AuthProviders response = %+v, want oidc=%+v google=true microsoft=false github=true passkey=true", got, wantOIDC)
 	}
 }
 
@@ -658,11 +664,13 @@ func TestAuthProvidersPasskeyDisabled(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/auth/providers", nil)
 	rec := httptest.NewRecorder()
 	h.AuthProviders(rec, req)
-	var got map[string]bool
+	var got struct {
+		Passkey bool `json:"passkey"`
+	}
 	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if got["passkey"] {
+	if got.Passkey {
 		t.Errorf("AuthProviders[passkey] = true, want false when disabled")
 	}
 
@@ -715,8 +723,8 @@ func TestSubdomainHint(t *testing.T) {
 		user sqlcgen.CreateUserParams
 		want string
 	}{
-		{"verified OIDC email", sqlcgen.CreateUserParams{Provider: "oidc", Email: "aaaa@ownscale.test", EmailVerified: 1}, "aaaa"},
-		{"unverified email", sqlcgen.CreateUserParams{Provider: "oidc", Email: "aaaa@ownscale.test"}, ""},
+		{"verified OIDC email", sqlcgen.CreateUserParams{Provider: "oidc1", Email: "aaaa@ownscale.test", EmailVerified: 1}, "aaaa"},
+		{"unverified email", sqlcgen.CreateUserParams{Provider: "oidc1", Email: "aaaa@ownscale.test"}, ""},
 		{"passkey username", sqlcgen.CreateUserParams{Provider: passkeyProvider, Email: "aaaa@passkey", EmailVerified: 1}, ""},
 	}
 	for _, tt := range tests {
@@ -765,7 +773,7 @@ func TestAuthCallbackStoresUpstreamGroups(t *testing.T) {
 			}
 
 			rec := httptest.NewRecorder()
-			h.AuthCallback(rec, httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil))
+			h.AuthCallback(rec, httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil))
 			if rec.Code != http.StatusSeeOther {
 				t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusSeeOther, rec.Body)
 			}

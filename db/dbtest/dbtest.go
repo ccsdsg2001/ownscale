@@ -121,7 +121,7 @@ func createUser(t testing.TB, q *sqlcgen.Queries, id, orgID, role, headscaleUser
 	t.Helper()
 	user, err := q.CreateUser(t.Context(), sqlcgen.CreateUserParams{
 		ID:              id,
-		Provider:        "oidc",
+		Provider:        "oidc1",
 		ProviderUserID:  id,
 		Email:           id + "@example.com",
 		Name:            "Test User",

@@ -240,12 +240,12 @@ func TestRegisterUpstreamOIDC(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			srv := newTestOIDCServer(t, tt.scopesSupported)
 
-			if err := RegisterUpstreamOIDC(srv.URL, "client-id", "client-secret", "https://example.com/auth/oidc/callback"); err != nil {
+			if err := RegisterUpstreamOIDC(UpstreamProviderName1, srv.URL, "client-id", "client-secret", "https://example.com/auth/oidc1/callback"); err != nil {
 				t.Fatalf("RegisterUpstreamOIDC: %v", err)
 			}
-			provider, err := goth.GetProvider(UpstreamProviderName)
+			provider, err := goth.GetProvider(UpstreamProviderName1)
 			if err != nil {
-				t.Fatalf("GetProvider(%q): %v", UpstreamProviderName, err)
+				t.Fatalf("GetProvider(%q): %v", UpstreamProviderName1, err)
 			}
 			sess, err := provider.BeginAuth("state")
 			if err != nil {
@@ -319,7 +319,7 @@ func TestCallbackAfterOtherLoginsStarted(t *testing.T) {
 	setupSessions()
 	const callback = "https://example.com/auth/callback"
 	for _, err := range []error{
-		RegisterUpstreamOIDC(srv.URL, "client-id", "client-secret", callback),
+		RegisterUpstreamOIDC(UpstreamProviderName1, srv.URL, "client-id", "client-secret", callback),
 		RegisterGoogle("client-id", "client-secret", callback),
 		RegisterMicrosoft("client-id", "client-secret", callback),
 		RegisterGitHub("client-id", "client-secret", callback),
@@ -333,8 +333,8 @@ func TestCallbackAfterOtherLoginsStarted(t *testing.T) {
 		name    string
 		started []string
 	}{
-		{"only this login", []string{UpstreamProviderName}},
-		{"every provider", []string{GitHubProviderName, GoogleProviderName, MicrosoftProviderName, UpstreamProviderName}},
+		{"only this login", []string{UpstreamProviderName1}},
+		{"every provider", []string{GitHubProviderName, GoogleProviderName, MicrosoftProviderName, UpstreamProviderName1}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -370,7 +370,7 @@ func TestCallbackAfterOtherLoginsStarted(t *testing.T) {
 				}
 				state = location.Query().Get("state")
 			}
-			get("/auth/" + UpstreamProviderName + "/callback?code=code&state=" + url.QueryEscape(state))
+			get("/auth/" + UpstreamProviderName1 + "/callback?code=code&state=" + url.QueryEscape(state))
 			if callbackErr != nil {
 				t.Fatalf("CompleteUserAuth: %v", callbackErr)
 			}

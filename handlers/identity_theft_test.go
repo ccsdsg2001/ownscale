@@ -44,7 +44,7 @@ func TestSignupCreatesHeadscaleUserWithIdentity(t *testing.T) {
 		verified bool
 	}{
 		{"sso verified", "google", "alice@corp.com", true},
-		{"sso unverified", "oidc", "alice@corp.com", false},
+		{"sso unverified", "oidc1", "alice@corp.com", false},
 		{"microsoft", "microsoft", "alice@corp.com", false},
 		{"passkey", passkeyProvider, passkeyEmail("alice"), false},
 	}
@@ -73,7 +73,7 @@ func TestSpoofedEmailGetsOwnHeadscaleUser(t *testing.T) {
 		provider string
 		verified bool
 	}{
-		{"unverified oidc", "oidc", false},
+		{"unverified oidc", "oidc1", false},
 		{"microsoft", "microsoft", false},
 		{"verified sso", "google", true},
 	}

@@ -19,11 +19,11 @@ import (
 // account can have any verified address, so Google uses the Workspace
 // domain (hd), which consumer accounts don't have.
 func joinKey(u goth.User) string {
-	switch u.Provider {
-	case "google":
+	switch {
+	case u.Provider == "google":
 		hd, _ := u.RawData["hd"].(string)
 		return strings.ToLower(hd)
-	case auth.UpstreamProviderName:
+	case auth.IsUpstreamOIDCProvider(u.Provider):
 		if verified, _ := u.RawData["email_verified"].(bool); !verified {
 			return ""
 		}

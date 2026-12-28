@@ -271,7 +271,12 @@ type LogConfig struct {
 // AuthConfig configures user authentication.
 type AuthConfig struct {
 	SessionSecret string `env:"OWNSCALE_AUTH_SESSION_SECRET"`
-	UpstreamOIDC  UpstreamOIDCConfig
+	// UpstreamOIDC1 and UpstreamOIDC2 are two independent, optional upstream
+	// OIDC providers (see UpstreamOIDCConfig), so a deployment can run two
+	// SSO providers side by side, e.g. a company's real provider and one
+	// used only for testing.
+	UpstreamOIDC1 UpstreamOIDCConfig `envPrefix:"OWNSCALE_AUTH_UPSTREAM_OIDC_1_"`
+	UpstreamOIDC2 UpstreamOIDCConfig `envPrefix:"OWNSCALE_AUTH_UPSTREAM_OIDC_2_"`
 	Google        GoogleConfig
 	Microsoft     MicrosoftConfig
 	GitHub        GitHubConfig
@@ -287,14 +292,18 @@ type PasskeyConfig struct {
 
 func (p PasskeyConfig) Enabled() bool { return !p.Disabled }
 
-// UpstreamOIDCConfig configures the upstream OpenID Connect provider used
-// for the admin panel's own login (e.g. Google, or a local Dex instance for
-// development). ownscale acts as a standard OIDC relying party against it.
+// UpstreamOIDCConfig configures an upstream OpenID Connect provider used
+// for "Sign in with SSO" (e.g. Okta, Keycloak, Authentik, a local Dex
+// instance for development, ...). ownscale acts as a standard OIDC relying
+// party against it. See AuthConfig.UpstreamOIDC1/UpstreamOIDC2.
 type UpstreamOIDCConfig struct {
-	Issuer       string `env:"OWNSCALE_AUTH_UPSTREAM_OIDC_ISSUER"`
-	ClientID     string `env:"OWNSCALE_AUTH_UPSTREAM_OIDC_CLIENT_ID"`
-	ClientSecret string `env:"OWNSCALE_AUTH_UPSTREAM_OIDC_CLIENT_SECRET"`
-	CallbackURL  string `env:"OWNSCALE_AUTH_UPSTREAM_OIDC_CALLBACK_URL"`
+	// Label names the provider's sign-in button, e.g. "Okta". Defaults to
+	// "SSO" (UpstreamOIDC1) or "SSO 2" (UpstreamOIDC2).
+	Label        string `env:"LABEL"`
+	Issuer       string `env:"ISSUER"`
+	ClientID     string `env:"CLIENT_ID"`
+	ClientSecret string `env:"CLIENT_SECRET"`
+	CallbackURL  string `env:"CALLBACK_URL"`
 }
 
 func (u UpstreamOIDCConfig) Enabled() bool { return u.ClientID != "" }
@@ -406,9 +415,16 @@ func Load() (_ *Config, err error) {
 	if cfg.Auth.OIDCProvider.Issuer == "" && cfg.BaseDomain != "" {
 		cfg.Auth.OIDCProvider.Issuer = "https://console." + cfg.BaseDomain
 	}
+	if cfg.Auth.UpstreamOIDC1.Label == "" {
+		cfg.Auth.UpstreamOIDC1.Label = "SSO"
+	}
+	if cfg.Auth.UpstreamOIDC2.Label == "" {
+		cfg.Auth.UpstreamOIDC2.Label = "SSO 2"
+	}
 	if cfg.BaseDomain != "" {
 		for provider, u := range map[string]*string{
-			"oidc":      &cfg.Auth.UpstreamOIDC.CallbackURL,
+			"oidc1":     &cfg.Auth.UpstreamOIDC1.CallbackURL,
+			"oidc2":     &cfg.Auth.UpstreamOIDC2.CallbackURL,
 			"google":    &cfg.Auth.Google.CallbackURL,
 			"microsoft": &cfg.Auth.Microsoft.CallbackURL,
 			"github":    &cfg.Auth.GitHub.CallbackURL,

@@ -20,7 +20,7 @@ import (
 func beginPendingSignUp(t *testing.T, h *Handlers, orgID string) *http.Cookie {
 	t.Helper()
 	if _, err := h.queries.CreateJoinRule(t.Context(), sqlcgen.CreateJoinRuleParams{
-		Provider: "oidc", MatchValue: "acme.com", OrganizationID: orgID, Role: RoleMember,
+		Provider: "oidc1", MatchValue: "acme.com", OrganizationID: orgID, Role: RoleMember,
 	}); err != nil {
 		t.Fatalf("CreateJoinRule: %v", err)
 	}
@@ -28,7 +28,7 @@ func beginPendingSignUp(t *testing.T, h *Handlers, orgID string) *http.Cookie {
 	t.Cleanup(func() { gothic.CompleteUserAuth = orig })
 	gothic.CompleteUserAuth = func(http.ResponseWriter, *http.Request) (goth.User, error) {
 		return goth.User{
-			Provider: "oidc",
+			Provider: "oidc1",
 			UserID:   "new-user-id",
 			Email:    "new@acme.com",
 			Name:     "New",
@@ -36,7 +36,7 @@ func beginPendingSignUp(t *testing.T, h *Handlers, orgID string) *http.Cookie {
 		}, nil
 	}
 	rec := httptest.NewRecorder()
-	h.AuthCallback(rec, httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil))
+	h.AuthCallback(rec, httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil))
 	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != joinPath {
 		t.Fatalf("AuthCallback = %d to %q, want %d to %q", rec.Code, loc, http.StatusSeeOther, joinPath)
 	}
@@ -63,7 +63,7 @@ func completePendingSignUp(t *testing.T, h *Handlers, cookie *http.Cookie, choic
 func newSignUpUser(t *testing.T, h *Handlers) (sqlcgen.User, error) {
 	t.Helper()
 	return h.queries.GetUserByProvider(t.Context(), sqlcgen.GetUserByProviderParams{
-		Provider: "oidc", ProviderUserID: "new-user-id",
+		Provider: "oidc1", ProviderUserID: "new-user-id",
 	})
 }
 
@@ -159,12 +159,12 @@ func TestCompletePendingSignUpRuleMoved(t *testing.T) {
 	owner, other := createOwner(t, h), createOwner(t, h)
 	cookie := beginPendingSignUp(t, h, owner.OrganizationID)
 	if _, err := h.queries.DeleteJoinRule(t.Context(), sqlcgen.DeleteJoinRuleParams{
-		OrganizationID: owner.OrganizationID, Provider: "oidc", MatchValue: "acme.com",
+		OrganizationID: owner.OrganizationID, Provider: "oidc1", MatchValue: "acme.com",
 	}); err != nil {
 		t.Fatalf("DeleteJoinRule: %v", err)
 	}
 	if _, err := h.queries.CreateJoinRule(t.Context(), sqlcgen.CreateJoinRuleParams{
-		Provider: "oidc", MatchValue: "acme.com", OrganizationID: other.OrganizationID, Role: RoleMember,
+		Provider: "oidc1", MatchValue: "acme.com", OrganizationID: other.OrganizationID, Role: RoleMember,
 	}); err != nil {
 		t.Fatalf("CreateJoinRule: %v", err)
 	}

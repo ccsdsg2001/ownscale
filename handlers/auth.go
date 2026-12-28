@@ -245,7 +245,7 @@ func (h *Handlers) writeSignUpError(w http.ResponseWriter, r *http.Request, err 
 // explanatory tooltip when disabled, rather than a dead link). Public:
 // served before login.
 func (h *Handlers) AuthProviders(w http.ResponseWriter, r *http.Request) {
-	h.writeJSON(w, http.StatusOK, map[string]bool{
+	h.writeJSON(w, http.StatusOK, map[string]any{
 		"oidc":      h.authProviders.OIDC,
 		"google":    h.authProviders.Google,
 		"microsoft": h.authProviders.Microsoft,

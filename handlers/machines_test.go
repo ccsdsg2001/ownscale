@@ -783,7 +783,7 @@ func TestRegisterMachine(t *testing.T) {
 
 func TestMissingDeviceIsNotFound(t *testing.T) {
 	h, o := newRealOrgTestHandlers(t)
-	owner := o.createMember(t, h, RoleOwner, "oidc", "owner@example.com", true)
+	owner := o.createMember(t, h, RoleOwner, "oidc1", "owner@example.com", true)
 
 	tests := []struct {
 		name    string
@@ -810,7 +810,7 @@ func TestMissingDeviceIsNotFound(t *testing.T) {
 
 func TestRenameMachineNameTaken(t *testing.T) {
 	h, o := newRealOrgTestHandlers(t)
-	owner := o.createMember(t, h, RoleOwner, "oidc", "owner@example.com", true)
+	owner := o.createMember(t, h, RoleOwner, "oidc1", "owner@example.com", true)
 	o.registerMachine(t, owner, "laptop")
 	node := o.registerMachine(t, owner, "phone")
 
