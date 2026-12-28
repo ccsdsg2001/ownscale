@@ -87,6 +87,19 @@ func storePolicy(t *testing.T, cfg *config.Config, subdomain, policy string) {
 	}
 }
 
+// recordMigration marks version as applied, as a newer release would.
+func recordMigration(t *testing.T, cfg *config.Config, version int64) {
+	t.Helper()
+	conn, err := sql.Open("sqlite", cfg.Database())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Exec("INSERT INTO goose_db_version (version_id, is_applied) VALUES (?, 1)", version); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // fileHashes returns the SHA-256 of every file under dir, by relative path.
 func fileHashes(t *testing.T, dir string) map[string][sha256.Size]byte {
 	t.Helper()
@@ -114,7 +127,7 @@ func TestCheckOrganizations(t *testing.T) {
 		name     string
 		orgs     []string
 		breakFn  func(t *testing.T, cfg *config.Config)
-		wantErr  bool
+		wantErr  string
 		wantLine []string
 	}{
 		{
@@ -132,7 +145,7 @@ func TestCheckOrganizations(t *testing.T) {
 			breakFn: func(t *testing.T, cfg *config.Config) {
 				storePolicy(t, cfg, "acme", `{"tagOwners": {"tag:server": ["user:*@example.com"]}}`)
 			},
-			wantErr:  true,
+			wantErr:  "1 of 2 organizations would not start",
 			wantLine: []string{"acme: FAILED: ", "beta: ok"},
 		},
 		{
@@ -144,6 +157,15 @@ func TestCheckOrganizations(t *testing.T) {
 				}
 			},
 			wantLine: []string{"acme: ok", "beta: skipped, no database"},
+		},
+		{
+			name: "database migrated by a newer version",
+			orgs: []string{"acme"},
+			breakFn: func(t *testing.T, cfg *config.Config) {
+				recordMigration(t, cfg, 999999)
+			},
+			wantErr:  "database is at migration 999999, newer than",
+			wantLine: []string{""},
 		},
 	}
 	for _, tt := range tests {
@@ -157,8 +179,8 @@ func TestCheckOrganizations(t *testing.T) {
 
 			var out bytes.Buffer
 			err := checkOrganizations(t.Context(), &out, cfg, slog.New(slog.DiscardHandler), workDir)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("checkOrganizations() error = %v, wantErr %v\n%s", err, tt.wantErr, out.String())
+			if (err != nil) != (tt.wantErr != "") || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("checkOrganizations() error = %v, want %q\n%s", err, tt.wantErr, out.String())
 			}
 			lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 			if len(lines) != len(tt.wantLine) {
