@@ -22,7 +22,7 @@ import { useConfirm } from '../lib/confirm'
 import { useAuth } from '../authContext'
 import Modal from '../components/Modal'
 import { CopyIcon } from '../components/CopyButton'
-import { signInMethods } from '../lib/signInMethods'
+import { signInMethod } from '../lib/signInMethods'
 import { ErrorAlert, PageHeader } from '../components/ui'
 
 export default function UserSettings() {
@@ -43,7 +43,7 @@ export default function UserSettings() {
 function AccountCard() {
   const { user, organization } = useAuth()
   if (!user) return null
-  const method = signInMethods[user.Provider]
+  const method = signInMethod(user.Provider)
   const loginServer = organization ? loginServerURL(organization) : ''
 
   return (

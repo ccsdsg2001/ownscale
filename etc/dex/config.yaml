@@ -20,7 +20,7 @@ staticClients:
     secret: ownscale-dev-secret
     name: "Ownscale (local dev)"
     redirectURIs:
-      - https://console.$BASE_DOMAIN/auth/oidc/callback
+      - https://console.$BASE_DOMAIN/auth/oidc1/callback
 
 enablePasswordDB: true
 staticPasswords:

@@ -141,8 +141,13 @@ export function getSession() {
   return request<{ user: User; organization: Organization | null; version: string }>('/api/session')
 }
 
+export interface OIDCProviderStatus {
+  name: string
+  label: string
+}
+
 export interface AuthProviders {
-  oidc: boolean
+  oidc: OIDCProviderStatus[]
   google: boolean
   microsoft: boolean
   github: boolean

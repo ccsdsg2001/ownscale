@@ -138,11 +138,11 @@ func TestLoadCallbackURLDefaults(t *testing.T) {
 			// compose passes unset settings as empty strings.
 			name: "empty uses console",
 			env: map[string]string{
-				"OWNSCALE_BASE_DOMAIN":                     "example.com",
-				"OWNSCALE_AUTH_UPSTREAM_OIDC_CALLBACK_URL": "",
+				"OWNSCALE_BASE_DOMAIN":                       "example.com",
+				"OWNSCALE_AUTH_UPSTREAM_OIDC_1_CALLBACK_URL": "",
 			},
 			want: [4]string{
-				"https://console.example.com/auth/oidc/callback",
+				"https://console.example.com/auth/oidc1/callback",
 				"https://console.example.com/auth/google/callback",
 				"https://console.example.com/auth/microsoft/callback",
 				"https://console.example.com/auth/github/callback",
@@ -151,8 +151,8 @@ func TestLoadCallbackURLDefaults(t *testing.T) {
 		{
 			name: "explicit kept",
 			env: map[string]string{
-				"OWNSCALE_BASE_DOMAIN":                     "example.com",
-				"OWNSCALE_AUTH_UPSTREAM_OIDC_CALLBACK_URL": "https://login.example.org/cb",
+				"OWNSCALE_BASE_DOMAIN":                       "example.com",
+				"OWNSCALE_AUTH_UPSTREAM_OIDC_1_CALLBACK_URL": "https://login.example.org/cb",
 			},
 			want: [4]string{
 				"https://login.example.org/cb",
@@ -172,7 +172,7 @@ func TestLoadCallbackURLDefaults(t *testing.T) {
 				t.Fatalf("Load: %v", err)
 			}
 			a := cfg.Auth
-			got := [4]string{a.UpstreamOIDC.CallbackURL, a.Google.CallbackURL, a.Microsoft.CallbackURL, a.GitHub.CallbackURL}
+			got := [4]string{a.UpstreamOIDC1.CallbackURL, a.Google.CallbackURL, a.Microsoft.CallbackURL, a.GitHub.CallbackURL}
 			if got != tc.want {
 				t.Errorf("callback URLs = %q, want %q", got, tc.want)
 			}
@@ -401,10 +401,10 @@ func fullyPopulatedConfig() *Config {
 	cfg.BaseDomain = "example.com"
 	cfg.DataDir = "/abs/data"
 	cfg.Auth.SessionSecret = "secret"
-	cfg.Auth.UpstreamOIDC.Issuer = "https://accounts.google.com"
-	cfg.Auth.UpstreamOIDC.ClientID = "client-id"
-	cfg.Auth.UpstreamOIDC.ClientSecret = "client-secret"
-	cfg.Auth.UpstreamOIDC.CallbackURL = "https://example.com/callback"
+	cfg.Auth.UpstreamOIDC1.Issuer = "https://accounts.google.com"
+	cfg.Auth.UpstreamOIDC1.ClientID = "client-id"
+	cfg.Auth.UpstreamOIDC1.ClientSecret = "client-secret"
+	cfg.Auth.UpstreamOIDC1.CallbackURL = "https://example.com/callback"
 	cfg.Auth.OIDCProvider.Issuer = "https://auth.example.com"
 	cfg.Auth.OIDCProvider.SigningKeyPath = "/abs/data/oidc_signing_key.pem"
 	cfg.ContentDomain = "example-content.net"
@@ -421,7 +421,7 @@ func TestValidate(t *testing.T) {
 
 	t.Run("upstream oidc unset still passes (optional)", func(t *testing.T) {
 		cfg := fullyPopulatedConfig()
-		cfg.Auth.UpstreamOIDC = UpstreamOIDCConfig{}
+		cfg.Auth.UpstreamOIDC1 = UpstreamOIDCConfig{}
 		if err := cfg.Validate(); err != nil {
 			t.Errorf("Validate: %v", err)
 		}

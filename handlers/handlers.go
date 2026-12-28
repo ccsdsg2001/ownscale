@@ -54,11 +54,20 @@ type Handlers struct {
 // configured, so the login page can render each button accordingly (see
 // AuthProviders).
 type authProvidersStatus struct {
-	OIDC      bool
+	// OIDC lists the configured generic upstream OIDC providers (0, 1 or 2
+	// of them), in the order they appear in the login page.
+	OIDC      []oidcProviderStatus
 	Google    bool
 	Microsoft bool
 	GitHub    bool
 	Passkey   bool
+}
+
+// oidcProviderStatus describes one configured upstream OIDC provider for
+// the login page.
+type oidcProviderStatus struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
 }
 
 // New builds the Handlers, wiring queries and cfg into the orgs.Service
@@ -103,6 +112,14 @@ func New(
 		return nil, err
 	}
 
+	var oidcProviders []oidcProviderStatus
+	if cfg.Auth.UpstreamOIDC1.Enabled() {
+		oidcProviders = append(oidcProviders, oidcProviderStatus{Name: auth.UpstreamProviderName1, Label: cfg.Auth.UpstreamOIDC1.Label})
+	}
+	if cfg.Auth.UpstreamOIDC2.Enabled() {
+		oidcProviders = append(oidcProviders, oidcProviderStatus{Name: auth.UpstreamProviderName2, Label: cfg.Auth.UpstreamOIDC2.Label})
+	}
+
 	h := &Handlers{
 		queries:         queries,
 		baseDomain:      baseDomain,
@@ -120,7 +137,7 @@ func New(
 		passkeySessions: newOnetimeStore[passkeyCeremony](passkeyCeremonyTTL, maxPasskeyCeremonies),
 		pendingSignUps:  newOnetimeStore[pendingSignUp](pendingSignUpTTL, maxPendingSignUps),
 		authProviders: authProvidersStatus{
-			OIDC:      cfg.Auth.UpstreamOIDC.Enabled(),
+			OIDC:      oidcProviders,
 			Google:    cfg.Auth.Google.Enabled(),
 			Microsoft: cfg.Auth.Microsoft.Enabled(),
 			GitHub:    cfg.Auth.GitHub.Enabled(),

@@ -33,28 +33,28 @@ func TestJoinKey(t *testing.T) {
 		},
 		{
 			name: "oidc verified",
-			user: goth.User{Provider: "oidc", Email: "a@Acme.com", RawData: map[string]any{"email_verified": true}},
+			user: goth.User{Provider: "oidc1", Email: "a@Acme.com", RawData: map[string]any{"email_verified": true}},
 			want: "acme.com",
 		},
 		{
 			name: "oidc public email domain",
-			user: goth.User{Provider: "oidc", Email: "a@Gmail.com", RawData: map[string]any{"email_verified": true}},
+			user: goth.User{Provider: "oidc1", Email: "a@Gmail.com", RawData: map[string]any{"email_verified": true}},
 		},
 		{
 			name: "oidc disposable email domain",
-			user: goth.User{Provider: "oidc", Email: "a@mailinator.com", RawData: map[string]any{"email_verified": true}},
+			user: goth.User{Provider: "oidc1", Email: "a@mailinator.com", RawData: map[string]any{"email_verified": true}},
 		},
 		{
 			name: "oidc unverified",
-			user: goth.User{Provider: "oidc", Email: "a@acme.com", RawData: map[string]any{"email_verified": false}},
+			user: goth.User{Provider: "oidc1", Email: "a@acme.com", RawData: map[string]any{"email_verified": false}},
 		},
 		{
 			name: "oidc verified as a string",
-			user: goth.User{Provider: "oidc", Email: "a@acme.com", RawData: map[string]any{"email_verified": "true"}},
+			user: goth.User{Provider: "oidc1", Email: "a@acme.com", RawData: map[string]any{"email_verified": "true"}},
 		},
 		{
 			name: "oidc without email",
-			user: goth.User{Provider: "oidc", RawData: map[string]any{"email_verified": true}},
+			user: goth.User{Provider: "oidc1", RawData: map[string]any{"email_verified": true}},
 		},
 		{
 			name: "github",
@@ -92,7 +92,7 @@ func TestAuthCallbackJoinRules(t *testing.T) {
 			h, queries := newTestHandlers(t)
 			owner := createOwner(t, h)
 			if _, err := queries.CreateJoinRule(t.Context(), sqlcgen.CreateJoinRuleParams{
-				Provider:       "oidc",
+				Provider:       "oidc1",
 				MatchValue:     "acme.com",
 				OrganizationID: owner.OrganizationID,
 				Role:           RoleMember,
@@ -114,7 +114,7 @@ func TestAuthCallbackJoinRules(t *testing.T) {
 			t.Cleanup(func() { gothic.CompleteUserAuth = orig })
 			gothic.CompleteUserAuth = func(w http.ResponseWriter, r *http.Request) (goth.User, error) {
 				return goth.User{
-					Provider: "oidc",
+					Provider: "oidc1",
 					UserID:   "new-user-id",
 					Email:    tt.email,
 					Name:     "New",
@@ -122,7 +122,7 @@ func TestAuthCallbackJoinRules(t *testing.T) {
 				}, nil
 			}
 
-			req := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
+			req := httptest.NewRequest(http.MethodGet, "/auth/oidc1/callback", nil)
 			if tt.next != "" {
 				req.AddCookie(&http.Cookie{Name: nextCookieName, Value: tt.next})
 			}
@@ -133,7 +133,7 @@ func TestAuthCallbackJoinRules(t *testing.T) {
 			}
 
 			user, err := queries.GetUserByProvider(t.Context(), sqlcgen.GetUserByProviderParams{
-				Provider:       "oidc",
+				Provider:       "oidc1",
 				ProviderUserID: "new-user-id",
 			})
 			if err != nil {
@@ -243,7 +243,7 @@ func TestTransferOwnershipJoinRules(t *testing.T) {
 			other := insertOrg(t, h.queries, "other")
 			for domain, orgID := range map[string]string{"acme.com": org.ID, "unrelated.com": other.ID} {
 				if _, err := h.queries.CreateJoinRule(t.Context(), sqlcgen.CreateJoinRuleParams{
-					Provider: "oidc", MatchValue: domain, OrganizationID: orgID, Role: RoleMember,
+					Provider: "oidc1", MatchValue: domain, OrganizationID: orgID, Role: RoleMember,
 				}); err != nil {
 					t.Fatalf("CreateJoinRule: %v", err)
 				}
@@ -274,7 +274,7 @@ func TestDeleteJoinRule(t *testing.T) {
 	other := insertOrg(t, h.queries, "other")
 	for _, orgID := range []string{org.ID, other.ID} {
 		if _, err := h.queries.CreateJoinRule(t.Context(), sqlcgen.CreateJoinRuleParams{
-			Provider: "oidc", MatchValue: "acme.com." + orgID, OrganizationID: orgID, Role: RoleMember,
+			Provider: "oidc1", MatchValue: "acme.com." + orgID, OrganizationID: orgID, Role: RoleMember,
 		}); err != nil {
 			t.Fatalf("CreateJoinRule: %v", err)
 		}
@@ -289,8 +289,8 @@ func TestDeleteJoinRule(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodDelete, "/api/join-rules/oidc/"+tt.domain, nil)
-			req.SetPathValue("provider", "oidc")
+			req := httptest.NewRequest(http.MethodDelete, "/api/join-rules/oidc1/"+tt.domain, nil)
+			req.SetPathValue("provider", "oidc1")
 			req.SetPathValue("domain", tt.domain)
 			rec := httptest.NewRecorder()
 			h.DeleteJoinRule(rec, withTestUser(req, users[0]))
@@ -299,7 +299,7 @@ func TestDeleteJoinRule(t *testing.T) {
 			}
 		})
 	}
-	if _, err := h.queries.GetJoinRule(t.Context(), sqlcgen.GetJoinRuleParams{Provider: "oidc", MatchValue: "acme.com." + other.ID}); err != nil {
+	if _, err := h.queries.GetJoinRule(t.Context(), sqlcgen.GetJoinRuleParams{Provider: "oidc1", MatchValue: "acme.com." + other.ID}); err != nil {
 		t.Errorf("other org's rule: %v, want it kept", err)
 	}
 }
@@ -396,7 +396,7 @@ func insertPendingUser(t *testing.T, q *sqlcgen.Queries, orgID string) sqlcgen.U
 		ID:              id,
 		OrganizationID:  orgID,
 		Role:            RoleMember,
-		Provider:        "oidc",
+		Provider:        "oidc1",
 		ProviderUserID:  id,
 		Email:           id + "@acme.com",
 		HeadscaleUserID: "hs-" + id,

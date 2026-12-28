@@ -328,7 +328,7 @@ func TestPasskeyAddListLoginAndDelete(t *testing.T) {
 // TestPasskeyRefusedForOtherProviders: accounts created through an identity
 // provider can neither add a passkey nor sign in with one they already have.
 func TestPasskeyRefusedForOtherProviders(t *testing.T) {
-	for _, provider := range []string{"oidc", "google", "microsoftonline", "github"} {
+	for _, provider := range []string{"oidc1", "google", "microsoftonline", "github"} {
 		t.Run(provider, func(t *testing.T) {
 			setupSessions()
 			h, queries := newTestHandlers(t)
@@ -455,7 +455,7 @@ func TestDeletePasskeyLastLoginMethod(t *testing.T) {
 	}{
 		{"passkey user, only passkey", passkeyProvider, 1, http.StatusConflict, 1},
 		{"passkey user, two passkeys", passkeyProvider, 2, http.StatusOK, 1},
-		{"oidc user, only passkey", "oidc", 1, http.StatusOK, 0},
+		{"oidc user, only passkey", "oidc1", 1, http.StatusOK, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

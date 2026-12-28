@@ -26,12 +26,19 @@ const SessionUserKey = "user_id"
 
 const SessionMaxAge = 30 * 24 * 60 * 60 // 30 days, in seconds
 
-// UpstreamProviderName is the goth provider name.
-// It's what appears in the browser-facing routes ("/auth/oidc", "/auth/oidc/callback")
-const UpstreamProviderName = "oidc"
-const GoogleProviderName = "google"
-const MicrosoftProviderName = "microsoft"
-const GitHubProviderName = "github"
+const (
+	UpstreamProviderName1 = "oidc1"
+	UpstreamProviderName2 = "oidc2"
+	GoogleProviderName    = "google"
+	MicrosoftProviderName = "microsoft"
+	GitHubProviderName    = "github"
+)
+
+var UpstreamProviderNames = []string{UpstreamProviderName1, UpstreamProviderName2}
+
+func IsUpstreamOIDCProvider(name string) bool {
+	return slices.Contains(UpstreamProviderNames, name)
+}
 
 // Setup configures gothic's cookie-backed session store, keyed by
 // sessionSecret. It must be called once at startup, before any auth routes
@@ -67,9 +74,11 @@ func (s hostPrefixStore) New(r *http.Request, name string) (*sessions.Session, e
 	return sess, err
 }
 
-// RegisterUpstreamOIDC enables login through a generic OIDC provider.
-func RegisterUpstreamOIDC(issuer, clientID, clientSecret, callbackURL string) (err error) {
-	defer derrors.Wrap(&err, "auth.RegisterUpstreamOIDC(%s)", clientID)
+// RegisterUpstreamOIDC enables login through a generic OIDC provider,
+// registered under the goth provider name (UpstreamProviderName1 or
+// UpstreamProviderName2).
+func RegisterUpstreamOIDC(name, issuer, clientID, clientSecret, callbackURL string) (err error) {
+	defer derrors.Wrap(&err, "auth.RegisterUpstreamOIDC(%s, %s)", name, clientID)
 	discoveryURL := strings.TrimSuffix(issuer, "/") + "/.well-known/openid-configuration"
 	scopes := []string{"openid", "email", "profile"}
 	// Some providers only send the groups claim when the groups scope is
@@ -86,7 +95,7 @@ func RegisterUpstreamOIDC(issuer, clientID, clientSecret, callbackURL string) (e
 	if err != nil {
 		return fmt.Errorf("build upstream OIDC provider %q: %w", issuer, err)
 	}
-	provider.SetName(UpstreamProviderName)
+	provider.SetName(name)
 
 	goth.UseProviders(provider)
 	return nil

@@ -213,12 +213,23 @@ func run() error {
 		serveErr <- srv.Serve(ln)
 	}()
 
-	if cfg.Auth.UpstreamOIDC.Enabled() {
+	if cfg.Auth.UpstreamOIDC1.Enabled() {
 		if err := auth.RegisterUpstreamOIDC(
-			cfg.Auth.UpstreamOIDC.Issuer,
-			cfg.Auth.UpstreamOIDC.ClientID,
-			cfg.Auth.UpstreamOIDC.ClientSecret,
-			cfg.Auth.UpstreamOIDC.CallbackURL); err != nil {
+			auth.UpstreamProviderName1,
+			cfg.Auth.UpstreamOIDC1.Issuer,
+			cfg.Auth.UpstreamOIDC1.ClientID,
+			cfg.Auth.UpstreamOIDC1.ClientSecret,
+			cfg.Auth.UpstreamOIDC1.CallbackURL); err != nil {
+			return err
+		}
+	}
+	if cfg.Auth.UpstreamOIDC2.Enabled() {
+		if err := auth.RegisterUpstreamOIDC(
+			auth.UpstreamProviderName2,
+			cfg.Auth.UpstreamOIDC2.Issuer,
+			cfg.Auth.UpstreamOIDC2.ClientID,
+			cfg.Auth.UpstreamOIDC2.ClientSecret,
+			cfg.Auth.UpstreamOIDC2.CallbackURL); err != nil {
 			return err
 		}
 	}
