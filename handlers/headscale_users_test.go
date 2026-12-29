@@ -5,19 +5,39 @@ import (
 
 	"github.com/gabriel-vasile/ownscale/funnelproxy"
 	"github.com/gabriel-vasile/ownscale/hscl"
+	"github.com/juanfont/headscale/hscontrol/types"
 )
 
-func TestEmailLocalPart(t *testing.T) {
-	cases := map[string]string{
-		"alice@example.com": "alice",
-		"Alice@Example.com": "alice",
-		"no-at-sign":        "",
-		"@example.com":      "",
+func TestHeadscaleNameFromEmail(t *testing.T) {
+	tests := []struct {
+		name, email, want string
+	}{
+		{"plain", "alice@example.com", "alice"},
+		{"uppercase", "Alice@Example.com", "alice"},
+		{"allowed punctuation", "a.b_c-d@example.com", "a.b_c-d"},
+		{"plus", "gabriel.vasile+okta@example.com", "gabriel.vasile-okta"},
+		{"quoted at signs", `"a@b@c"@example.com`, "a-b-c-"},
+		{"leading punctuation", "_.+alice@example.com", "alice"},
+		{"leading digit", "42@example.com", "42"},
+		{"non-ASCII letters", "josé@example.com", "josé"},
+		{"non-ASCII leading digit", "٣alice@example.com", "alice"},
+		{"one character", "a@example.com", "user"},
+		{"one non-ASCII character", "é@example.com", "user"},
+		{"only punctuation", "+++@example.com", "user"},
+		{"no at sign", "no-at-sign", "user"},
+		{"no local part", "@example.com", "user"},
+		{"empty", "", "user"},
 	}
-	for email, want := range cases {
-		if got := emailLocalPart(email); got != want {
-			t.Errorf("emailLocalPart(%q) = %q, want %q", email, got, want)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := headscaleNameFromEmail(tt.email)
+			if got != tt.want {
+				t.Errorf("headscaleNameFromEmail(%q) = %q, want %q", tt.email, got, tt.want)
+			}
+			if err := types.ValidateUsername(got); err != nil {
+				t.Errorf("headscale refuses %q: %v", got, err)
+			}
+		})
 	}
 }
 
