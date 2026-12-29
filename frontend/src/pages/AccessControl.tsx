@@ -58,7 +58,8 @@ function Cheatsheet() {
           <div>
             <dt className="font-semibold">groups</dt>
             <dd className="text-base-content/70">
-              Named lists of users, e.g. <code>"group:eng": ["alice@", "bob@"]</code>
+              Named lists of users, e.g.{' '}
+              <code>"group:eng": ["alice@example.com", "bob@example.com"]</code>
             </dd>
           </div>
           <div>
@@ -96,7 +97,8 @@ function Cheatsheet() {
             <dd className="text-base-content/70">
               Checks run by <em>Run tests</em> and on every save; a failing test blocks the save.
               Each has a <code>src</code> and <code>accept</code> / <code>deny</code> lists of
-              destinations, e.g. <code>{'{"src": "alice@", "accept": ["tag:server:22"]}'}</code>
+              destinations, e.g.{' '}
+              <code>{'{"src": "alice@example.com", "accept": ["tag:server:22"]}'}</code>
             </dd>
           </div>
         </dl>
@@ -105,7 +107,7 @@ function Cheatsheet() {
         <pre className="text-xs bg-base-200 rounded p-3 overflow-x-auto whitespace-pre-wrap">
           {`{
   "groups": {
-    "group:eng": ["alice@", "bob@"],
+    "group:eng": ["alice@example.com", "bob@example.com"],
   },
   "acls": [
     {
@@ -137,7 +139,10 @@ function Cheatsheet() {
             <code>group:name</code> - a defined group
           </li>
           <li>
-            <code>user@</code> - a specific user
+            <code>alice@example.com</code> - a specific user, by the email shown on the{' '}
+            <Link className="link" to="/users">
+              Users page
+            </Link>
           </li>
           <li>
             <code>autogroup:member</code> - every user&rsquo;s devices,{' '}
