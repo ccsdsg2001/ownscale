@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/gabriel-vasile/ownscale/config"
 	"github.com/gabriel-vasile/ownscale/db/dbtest"
 	"github.com/gabriel-vasile/ownscale/db/sqlcgen"
+	"github.com/gabriel-vasile/ownscale/hscl"
 	"github.com/gabriel-vasile/ownscale/hscl/hstest"
 	"github.com/gabriel-vasile/ownscale/orgs"
 
@@ -461,6 +463,52 @@ func TestAuthCallbackRejectsInvalidInvite(t *testing.T) {
 		ProviderUserID: "invitee-user-id",
 	}); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("GetUserByProvider: err = %v, want sql.ErrNoRows (no account should be created)", err)
+	}
+}
+
+// TestCreateNewUserFailureLeavesNoOrganization verifies that a sign-up whose
+// headscale user can't be created deletes the organization made for it.
+func TestCreateNewUserFailureLeavesNoOrganization(t *testing.T) {
+	refusing := hscl.NewUnix(hstest.Socket(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "refused", http.StatusUnprocessableEntity)
+	})))
+	tests := []struct {
+		name string
+		hs   fakeHeadscaleClients
+	}{
+		{"headscale unavailable", fakeHeadscaleClients{err: errors.New("failed to start")}},
+		{"headscale refuses the user", fakeHeadscaleClients{client: refusing}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dataDir := hstest.TempDir(t)
+			h, queries := newTestHandlersWithDataDir(t, "", dataDir)
+			h.hs = tt.hs
+
+			if _, err := h.createNewUser(t.Context(), sqlcgen.CreateUserParams{
+				ID:             xid.New().String(),
+				Provider:       "oidc1",
+				ProviderUserID: "new-user-id",
+				Email:          "new@example.com",
+			}, ""); err == nil {
+				t.Fatal("createNewUser succeeded, want an error")
+			}
+
+			n, err := queries.CountOrganizations(t.Context())
+			if err != nil {
+				t.Fatalf("CountOrganizations: %v", err)
+			}
+			if n != 0 {
+				t.Errorf("organizations = %d, want 0", n)
+			}
+			dbs, err := filepath.Glob(filepath.Join(dataDir, "*", "db.sqlite"))
+			if err != nil {
+				t.Fatalf("Glob: %v", err)
+			}
+			if len(dbs) != 0 {
+				t.Errorf("headscale databases left behind: %v", dbs)
+			}
+		})
 	}
 }
 

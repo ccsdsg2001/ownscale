@@ -95,9 +95,17 @@ func (h *Handlers) createNewUser(ctx context.Context, params sqlcgen.CreateUserP
 		}
 		params.OrganizationID = org.ID
 		params.Role = RoleOwner
-		return h.insertUser(ctx, org.Subdomain, params, func(q *sqlcgen.Queries, params sqlcgen.CreateUserParams) (sqlcgen.User, error) {
+		user, err := h.insertUser(ctx, org.Subdomain, params, func(q *sqlcgen.Queries, params sqlcgen.CreateUserParams) (sqlcgen.User, error) {
 			return q.CreateUser(ctx, params)
 		})
+		if err != nil {
+			// Without its owner, nobody could ever sign in to it.
+			if delErr := h.orgs.ForOrg(org).Delete(ctx); delErr != nil {
+				h.logger.Error("delete organization of a failed sign-up", "org", org.Subdomain, "error", delErr)
+			}
+			return sqlcgen.User{}, err
+		}
+		return user, nil
 	}
 
 	inv, err := h.queries.GetInviteByToken(ctx, token)
