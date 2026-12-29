@@ -74,19 +74,14 @@ func pendingSignUpToken(r *http.Request) string {
 
 // askToJoin sets p aside and sends the browser to the page where the person
 // chooses.
-func (h *Handlers) askToJoin(w http.ResponseWriter, r *http.Request, p pendingSignUp) {
+func (h *Handlers) askToJoin(w http.ResponseWriter, r *http.Request, p pendingSignUp) error {
 	tok, err := h.pendingSignUps.save(p)
-	if errors.Is(err, errStoreFull) {
-		h.logger.Warn("pending sign-up store full")
-		h.writeError(w, http.StatusServiceUnavailable, "too many sign-ups in progress, try again in a moment")
-		return
-	}
 	if err != nil {
-		h.serverError(w, r, err)
-		return
+		return err
 	}
 	setPendingSignUpCookie(w, tok, int(pendingSignUpTTL.Seconds()))
 	http.Redirect(w, r, joinPath, http.StatusSeeOther)
+	return nil
 }
 
 // pendingSignUpOwner is how an organization's owner is shown to someone
@@ -163,7 +158,7 @@ func (h *Handlers) CompletePendingSignUp(w http.ResponseWriter, r *http.Request)
 			h.writeError(w, http.StatusGone, "this organization no longer accepts people from "+p.params.JoinKey)
 			return
 		}
-		h.writeSignUpError(w, r, err)
+		h.writeLoginError(w, r, err)
 		return
 	}
 	setPendingSignUpCookie(w, "", -1)

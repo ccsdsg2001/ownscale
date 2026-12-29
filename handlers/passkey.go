@@ -245,7 +245,7 @@ func (h *Handlers) PasskeyRegisterFinish(w http.ResponseWriter, r *http.Request)
 		EmailVerified:  0,
 	}, ceremony.Next)
 	if err != nil {
-		h.writeSignUpError(w, r, err)
+		h.writeLoginError(w, r, err)
 		return
 	}
 	if _, err := h.queries.CreateWebauthnCredential(ctx, passkey.CredentialParams(xid.New().String(), user.ID, ceremony.Name, *cred)); err != nil {
@@ -256,7 +256,9 @@ func (h *Handlers) PasskeyRegisterFinish(w http.ResponseWriter, r *http.Request)
 		h.logger.Error("touch user last login", "error", err)
 	}
 
-	h.finishLogin(w, r, user, ceremony.Next)
+	if err := h.finishLogin(w, r, user, ceremony.Next); err != nil {
+		h.writeLoginError(w, r, err)
+	}
 }
 
 // PasskeyLoginBegin a single "sign in with passkey" button with no email/username
@@ -335,7 +337,9 @@ func (h *Handlers) PasskeyLoginFinish(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error("touch user last login", "error", err)
 	}
 
-	h.finishLogin(w, r, pu.Row, ceremony.Next)
+	if err := h.finishLogin(w, r, pu.Row, ceremony.Next); err != nil {
+		h.writeLoginError(w, r, err)
+	}
 }
 
 func (h *Handlers) ListPasskeys(w http.ResponseWriter, r *http.Request) {
