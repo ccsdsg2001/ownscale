@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/markbates/goth/gothic"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 
+	"github.com/gabriel-vasile/ownscale/auth"
 	"github.com/gabriel-vasile/ownscale/db/sqlcgen"
 	"github.com/rs/xid"
 )
@@ -383,9 +385,9 @@ func TestFinishLoginRejectsPendingOIDCAuthRequest(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	h.finishLogin(rec, httptest.NewRequest(http.MethodGet, "/auth/callback", nil), member, "/authorize/callback?id="+authReq.GetID())
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body)
+	err = h.finishLogin(rec, httptest.NewRequest(http.MethodGet, "/auth/callback", nil), member, "/authorize/callback?id="+authReq.GetID())
+	if !errors.Is(err, auth.ErrPendingApproval) {
+		t.Fatalf("finishLogin = %v, want ErrPendingApproval", err)
 	}
 }
 

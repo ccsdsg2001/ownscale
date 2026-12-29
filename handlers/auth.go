@@ -13,7 +13,6 @@ import (
 	"github.com/gabriel-vasile/ownscale/auth/oidcprovider"
 	"github.com/gabriel-vasile/ownscale/db/sqlcgen"
 	"github.com/gabriel-vasile/ownscale/derrors"
-	"github.com/gabriel-vasile/ownscale/orgs"
 
 	"github.com/markbates/goth"
 	"github.com/markbates/goth/gothic"
@@ -62,10 +61,6 @@ var errUsernameTaken = errors.New("username is already taken in this organizatio
 
 var errHeadscaleUnavailable = errors.New("headscale is unavailable")
 
-// errMaxOrgsMessage is shown to someone signing in without an invite once
-// OWNSCALE_MAX_ORGS organizations exist.
-const errMaxOrgsMessage = "this server isn't accepting new organizations, ask an organization's admin for an invite"
-
 // subdomainHint returns the subdomain u asks for: their email's local part.
 // Passkey usernames are self-chosen, so they don't get one.
 func subdomainHint(u sqlcgen.CreateUserParams) string {
@@ -110,16 +105,16 @@ func (h *Handlers) createNewUser(ctx context.Context, params sqlcgen.CreateUserP
 
 	inv, err := h.queries.GetInviteByToken(ctx, token)
 	if errors.Is(err, sql.ErrNoRows) {
-		return sqlcgen.User{}, &inviteInvalidError{"invite not found"}
+		return sqlcgen.User{}, &inviteInvalidError{"This invite doesn't exist."}
 	}
 	if err != nil {
 		return sqlcgen.User{}, err
 	}
 	if inv.AcceptedAt.Valid {
-		return sqlcgen.User{}, &inviteInvalidError{"invite has already been used"}
+		return sqlcgen.User{}, &inviteInvalidError{"This invite has already been used."}
 	}
 	if inv.ExpiresAt.Before(time.Now()) {
-		return sqlcgen.User{}, &inviteInvalidError{"invite has expired"}
+		return sqlcgen.User{}, &inviteInvalidError{"This invite has expired."}
 	}
 	params.OrganizationID = inv.OrganizationID
 	params.Role = inv.Role
@@ -146,7 +141,7 @@ func (h *Handlers) createNewUser(ctx context.Context, params sqlcgen.CreateUserP
 			return sqlcgen.User{}, err
 		}
 		if n == 0 {
-			return sqlcgen.User{}, &inviteInvalidError{"invite has already been used"}
+			return sqlcgen.User{}, &inviteInvalidError{"This invite has already been used."}
 		}
 		return user, nil
 	})
@@ -224,27 +219,6 @@ func (h *Handlers) checkPasskeyUsername(ctx context.Context, q *sqlcgen.Queries,
 		return errUsernameTaken
 	}
 	return nil
-}
-
-// writeSignUpError responds to a failure to create a user.
-func (h *Handlers) writeSignUpError(w http.ResponseWriter, r *http.Request, err error) {
-	if invErr, ok := errors.AsType[*inviteInvalidError](err); ok {
-		h.writeError(w, http.StatusGone, invErr.Error())
-		return
-	}
-	switch {
-	case errors.Is(err, orgs.ErrMaxOrgs):
-		h.writeError(w, http.StatusForbidden, errMaxOrgsMessage)
-	case errors.Is(err, orgs.ErrClientLimit):
-		h.writeError(w, http.StatusTooManyRequests, err.Error())
-	case errors.Is(err, errHeadscaleUnavailable), errors.Is(err, orgs.ErrNotRunning):
-		h.logger.Warn("sign-up: create headscale user", "error", err)
-		h.writeError(w, http.StatusServiceUnavailable, "headscale is unavailable right now, try again in a moment")
-	case errors.Is(err, errUsernameTaken):
-		h.writeError(w, http.StatusConflict, "that username is already taken in this organization")
-	default:
-		h.serverError(w, r, err)
-	}
 }
 
 // AuthProviders reports which upstream login providers are configured, so
@@ -347,16 +321,10 @@ func (h *Handlers) deleteUnusedHeadscaleUser(ctx context.Context, u sqlcgen.User
 	h.deleteHeadscaleUser(ctx, client, u.HeadscaleUserID)
 }
 
+// AuthCallback finishes a sign-in through a login provider, which sends the
+// browser here.
 func (h *Handlers) AuthCallback(w http.ResponseWriter, r *http.Request) {
-	gothUser, err := gothic.CompleteUserAuth(w, r)
-	if err != nil {
-		h.serverError(w, r, err)
-		return
-	}
-	// GitHub accounts may have no display name, only a login.
-	if gothUser.Name == "" {
-		gothUser.Name = gothUser.NickName
-	}
+	const signInFailedTitle = "Couldn't sign you in"
 
 	var next string
 	if c, err := r.Cookie(nextCookieName); err == nil {
@@ -371,6 +339,16 @@ func (h *Handlers) AuthCallback(w http.ResponseWriter, r *http.Request) {
 		Secure:   true,
 		SameSite: http.SameSiteNoneMode,
 	})
+
+	gothUser, err := gothic.CompleteUserAuth(w, r)
+	if err != nil {
+		h.writeLoginErrorPage(w, r, signInFailedTitle, next, fmt.Errorf("%w: %w", errProviderSignIn, err))
+		return
+	}
+	// GitHub accounts may have no display name, only a login.
+	if gothUser.Name == "" {
+		gothUser.Name = gothUser.NickName
+	}
 
 	ctx := r.Context()
 	params := sqlcgen.CreateUserParams{
@@ -389,24 +367,26 @@ func (h *Handlers) AuthCallback(w http.ResponseWriter, r *http.Request) {
 		if _, isInvite := inviteTokenFromNext(next); !isInvite {
 			rule, ok, err := h.matchingJoinRule(ctx, params)
 			if err != nil {
-				h.serverError(w, r, err)
+				h.writeLoginErrorPage(w, r, signInFailedTitle, next, err)
 				return
 			}
 			if ok {
-				h.askToJoin(w, r, pendingSignUp{
+				if err := h.askToJoin(w, r, pendingSignUp{
 					params:         params,
 					organizationID: rule.OrganizationID,
-				})
+				}); err != nil {
+					h.writeLoginErrorPage(w, r, signInFailedTitle, next, err)
+				}
 				return
 			}
 		}
 		user, err = h.createNewUser(ctx, params, next)
 		if err != nil {
-			h.writeSignUpError(w, r, err)
+			h.writeLoginErrorPage(w, r, signInFailedTitle, next, err)
 			return
 		}
 	case err != nil:
-		h.serverError(w, r, err)
+		h.writeLoginErrorPage(w, r, signInFailedTitle, next, err)
 		return
 	default:
 		// Existing user: keep profile fields fresh.
@@ -426,7 +406,9 @@ func (h *Handlers) AuthCallback(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error("touch user last login", "error", err)
 	}
 
-	h.finishLogin(w, r, user, next)
+	if err := h.finishLogin(w, r, user, next); err != nil {
+		h.writeLoginErrorPage(w, r, signInFailedTitle, next, err)
+	}
 }
 
 // isSafeNext reports whether next is a same-origin path that is safe to
@@ -446,38 +428,28 @@ func isSafeNext(next string) bool {
 
 // finishLogin completes a login/registration for user, regardless of which
 // auth method produced it: OAuth callback, passkey registration, or passkey login.
-func (h *Handlers) finishLogin(w http.ResponseWriter, r *http.Request, user sqlcgen.User, next string) {
+// If it returns an error, the caller must respond.
+func (h *Handlers) finishLogin(w http.ResponseWriter, r *http.Request, user sqlcgen.User, next string) error {
 	if err := auth.StoreUserSession(w, r, user.ID); err != nil {
-		h.serverError(w, r, err)
-		return
+		return err
 	}
 	if nextID := oidcprovider.AuthRequestIDFromNext(next); nextID != "" && h.oidc != nil {
-		if err := h.oidc.AuthorizeAuthRequest(r.Context(), nextID, user.ID); errors.Is(err, oidcprovider.ErrNotMember) {
-			http.Error(w, "You aren't a member of this organization. Ask its owner for an invite.", http.StatusForbidden)
-			return
-		} else if errors.Is(err, auth.ErrSuspended) {
-			http.Error(w, "Your account is suspended. Contact an admin of this organization.", http.StatusForbidden)
-			return
-		} else if errors.Is(err, auth.ErrPendingApproval) {
-			http.Error(w, "Your account is waiting for an admin of this organization to approve it.", http.StatusForbidden)
-			return
-		} else if err != nil {
-			h.serverError(w, r, err)
-			return
+		if err := h.oidc.AuthorizeAuthRequest(r.Context(), nextID, user.ID); err != nil {
+			return err
 		}
 	}
-	if isSafeNext(next) {
-		http.Redirect(w, r, next, http.StatusSeeOther)
-		return
+	if !isSafeNext(next) {
+		next = "/"
 	}
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, next, http.StatusSeeOther)
+	return nil
 }
 
 // Logout clears the session and returns to the login page. Kept as a plain
 // GET redirect for non-JS fallback links.
 func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
 	if err := auth.ClearUserSession(w, r); err != nil {
-		h.serverError(w, r, err)
+		h.writeLoginErrorPage(w, r, "Couldn't sign you out", "", err)
 		return
 	}
 	http.Redirect(w, r, "/login", http.StatusSeeOther)

@@ -579,10 +579,8 @@ func TestFinishLoginRejectsNonMemberOIDCAuthRequest(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/callback", nil)
 	rec := httptest.NewRecorder()
-	h.finishLogin(rec, req, otherOrgUser, next)
-
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403: %s", rec.Code, rec.Body)
+	if err := h.finishLogin(rec, req, otherOrgUser, next); !errors.Is(err, oidcprovider.ErrNotMember) {
+		t.Fatalf("finishLogin = %v, want ErrNotMember", err)
 	}
 }
 
@@ -612,7 +610,9 @@ func TestFinishLoginAuthorizesMemberOIDCAuthRequest(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/auth/callback", nil)
 	rec := httptest.NewRecorder()
-	h.finishLogin(rec, req, member, next)
+	if err := h.finishLogin(rec, req, member, next); err != nil {
+		t.Fatalf("finishLogin: %v", err)
+	}
 
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status = %d, want 303: %s", rec.Code, rec.Body)

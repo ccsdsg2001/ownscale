@@ -11,7 +11,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"html/template"
 	"log/slog"
 	"net"
 	"net/http"
@@ -33,6 +32,7 @@ import (
 	"github.com/gabriel-vasile/ownscale/config"
 	"github.com/gabriel-vasile/ownscale/db/sqlcgen"
 	"github.com/gabriel-vasile/ownscale/derrors"
+	"github.com/gabriel-vasile/ownscale/errorpage"
 	"github.com/gabriel-vasile/ownscale/hscl"
 )
 
@@ -599,48 +599,14 @@ const (
 	msgUnreachable     = "The machine serving this site can't be reached right now. Try again later."
 )
 
-var errorPage = template.Must(template.New("error").Parse(`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{.Status}} {{.Title}}</title>
-<style>
-body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f5f5f5; color: #222; }
-main { max-width: 32rem; padding: 2rem; text-align: center; }
-.brand { display: inline-flex; align-items: center; gap: .5rem; margin-bottom: 1.5rem; font-weight: 600; font-size: 1.125rem; color: #111827; text-decoration: none; }
-.brand svg { width: 1.75rem; height: 1.75rem; }
-h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
-p { margin: 0 0 .75rem; color: #555; }
-a { color: #2563eb; }
-</style>
-</head>
-<body>
-<main>
-<a class="brand" href="https://github.com/gabriel-vasile/ownscale">
-<svg viewBox="0 0 64 64" aria-hidden="true"><g fill="currentColor"><circle cx="12" cy="12" r="8"/><circle cx="32" cy="12" r="8"/><circle cx="52" cy="12" r="8"/><circle cx="12" cy="32" r="8"/><circle cx="52" cy="32" r="8"/><circle cx="12" cy="52" r="8"/><circle cx="32" cy="52" r="8"/><circle cx="52" cy="52" r="8"/></g><circle cx="32" cy="32" r="8" fill="currentColor" opacity="0.4"/></svg>
-ownscale
-</a>
-<h1>{{.Status}} {{.Title}}</h1>
-<p>{{.Message}}</p>
-<p>If you own this funnel, see the <a href="{{.DocsURL}}">funnel docs</a>.</p>
-</main>
-</body>
-</html>
-`))
-
 // writeErrorPage responds with a small HTML page, since funnel visitors are
 // usually people with a browser.
 func (p *Pool) writeErrorPage(w http.ResponseWriter, status int, message string) {
-	h := w.Header()
-	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Cache-Control", "no-store")
-	// Locks the page down to its own inline <style>.
-	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'")
-	w.WriteHeader(status)
-	_ = errorPage.Execute(w, struct {
-		Status                  int
-		Title, Message, DocsURL string
-	}{status, http.StatusText(status), message, p.docsURL})
+	errorpage.Write(w, status, errorpage.Page{
+		Title:    fmt.Sprintf("%d %s", status, http.StatusText(status)),
+		Message:  message,
+		Note:     "If you own this funnel, see the",
+		LinkText: "funnel docs",
+		LinkURL:  p.docsURL,
+	})
 }

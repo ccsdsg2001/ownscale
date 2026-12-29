@@ -31,3 +31,13 @@ test('an unauthenticated visit to a protected page redirects to /login', async (
   await page.goto('/devices')
   await expect(page).toHaveURL(/\/login\?next=%2Fdevices/)
 })
+
+test('a sign-in the provider did not complete is explained on a page', async ({ page }) => {
+  const response = await page.goto('/auth/oidc1/callback')
+  expect(response?.status()).toBe(400)
+  await expect(page.getByRole('heading', { name: "Couldn't sign you in" })).toBeVisible()
+  await expect(page.getByText("Signing in with your provider didn't complete")).toBeVisible()
+
+  await page.getByRole('link', { name: 'Back to sign in' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})
