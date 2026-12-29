@@ -106,7 +106,9 @@ export class OrgUI {
     try {
       try {
         await page.goto('/login', { timeout: remaining() })
-        await page.getByRole('link', { name: 'Sign in with SSO' }).click({ timeout: remaining() })
+        await page
+          .getByRole('link', { name: 'Sign in with SSO', exact: true })
+          .click({ timeout: remaining() })
         await page.locator('#login').fill(identity.email, { timeout: remaining() })
         await page.locator('#password').fill(dexPassword, { timeout: remaining() })
         await page.locator('#submit-login').click({ timeout: remaining(), noWaitAfter: true })

@@ -68,7 +68,7 @@ async function joinAsAdmin(inviter: Page, page: Page, email: string): Promise<vo
   const { invite } = await res.json()
   await page.goto(`/invite/${invite.token}`)
   await page.getByRole('link', { name: 'Create account to join' }).click()
-  await page.getByRole('link', { name: 'Sign up with SSO' }).click()
+  await page.getByRole('link', { name: 'Sign up with SSO', exact: true }).click()
   await submitDexLogin(page, email)
   await dismissRename(page)
   expect(await orgDomain(page)).toBe(await orgDomain(inviter))

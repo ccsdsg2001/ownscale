@@ -86,7 +86,7 @@ test('accepting an invite adds a member, whose role can be changed and who can b
     await inviteePage.getByRole('link', { name: 'Create account to join' }).click()
     await expect(inviteePage).toHaveURL(/\/signup\?next=/)
 
-    await inviteePage.getByRole('link', { name: 'Sign up with SSO' }).click()
+    await inviteePage.getByRole('link', { name: 'Sign up with SSO', exact: true }).click()
     await inviteePage.locator('#login').fill(account.invitee)
     await inviteePage.locator('#password').fill(dexPassword)
     await inviteePage.locator('#submit-login').click()
@@ -176,7 +176,7 @@ test('transferring ownership promotes the member and demotes the caller to admin
     const memberPage = await memberContext.newPage()
     await memberPage.goto(inviteLink)
     await memberPage.getByRole('link', { name: 'Create account to join' }).click()
-    await memberPage.getByRole('link', { name: 'Sign up with SSO' }).click()
+    await memberPage.getByRole('link', { name: 'Sign up with SSO', exact: true }).click()
     await memberPage.locator('#login').fill(account.invitee)
     await memberPage.locator('#password').fill(dexPassword)
     await memberPage.locator('#submit-login').click()
@@ -259,7 +259,7 @@ test('a plain member cannot see owner/admin-only management controls', async ({
   try {
     await memberPage.goto(inviteLink)
     await memberPage.getByRole('link', { name: 'Create account to join' }).click()
-    await memberPage.getByRole('link', { name: 'Sign up with SSO' }).click()
+    await memberPage.getByRole('link', { name: 'Sign up with SSO', exact: true }).click()
     await memberPage.locator('#login').fill(account.invitee)
     await memberPage.locator('#password').fill(dexPassword)
     await memberPage.locator('#submit-login').click()
