@@ -76,6 +76,9 @@ turned off needs it turned off again.
   suspended user is logged out of it.
 - **The owner can't be suspended.** Transfer ownership first.
 
+To suspend people automatically when they leave your company, [sync with your
+directory]({{< relref "directory-sync.md" >}}).
+
 ## Auto-join
 
 Auto-join lets colleagues sign in without an invitation and land in your
@@ -95,6 +98,8 @@ join** or **Create my own organization**; no account exists until they do.
 People who ask to join start as members waiting for approval: they can't use
 the console or register devices until an owner or admin chooses
 **Approve** on [Users](/console/users). **Reject** deletes their account.
+With [directory sync]({{< relref "directory-sync.md" >}}), people your directory
+lists are members already, and get neither the choice nor the wait.
 
 Someone waiting for approval can change their mind with **Delete my account**,
 which also withdraws their request. They get the same choice when they next

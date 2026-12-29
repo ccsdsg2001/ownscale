@@ -294,6 +294,51 @@ func emailVerifiedFromGothUser(gothUser goth.User) bool {
 	return false
 }
 
+// existingUser returns the account of the login params describes, or
+// sql.ErrNoRows if they have none. An account a directory created is theirs
+// only if their login proves its organization's company, as any directory
+// can report any ID. Otherwise it's deleted, so that it can't keep them from
+// signing up.
+func (h *Handlers) existingUser(ctx context.Context, params sqlcgen.CreateUserParams) (sqlcgen.User, error) {
+	user, err := h.queries.GetUserByProvider(ctx, sqlcgen.GetUserByProviderParams{
+		Provider:       params.Provider,
+		ProviderUserID: params.ProviderUserID,
+	})
+	if err != nil || user.LastLoginAt.Valid {
+		return user, err
+	}
+	rule, ok, err := h.matchingJoinRule(ctx, params)
+	if err != nil {
+		return sqlcgen.User{}, err
+	}
+	if ok && rule.OrganizationID == user.OrganizationID {
+		// Without it, a later sign-in would have to prove the company again.
+		return user, h.queries.TouchUserLastLogin(ctx, user.ID)
+	}
+	if n, err := h.queries.DeleteUserWithoutLogin(ctx, user.ID); err != nil {
+		return sqlcgen.User{}, err
+	} else if n > 0 {
+		h.deleteUnusedHeadscaleUser(ctx, user)
+	}
+	return sqlcgen.User{}, sql.ErrNoRows
+}
+
+// deleteUnusedHeadscaleUser deletes what is left of the deleted account u in
+// its organization. A failure mustn't keep the person from signing in.
+func (h *Handlers) deleteUnusedHeadscaleUser(ctx context.Context, u sqlcgen.User) {
+	org, err := h.queries.GetOrganization(ctx, u.OrganizationID)
+	if err != nil {
+		h.logger.Warn("delete unused headscale user", "error", err)
+		return
+	}
+	client, err := h.hs.Ensure(ctx, org.Subdomain)
+	if err != nil {
+		h.logger.Warn("delete unused headscale user", "subdomain", org.Subdomain, "error", err)
+		return
+	}
+	h.deleteHeadscaleUser(ctx, client, u.HeadscaleUserID)
+}
+
 func (h *Handlers) AuthCallback(w http.ResponseWriter, r *http.Request) {
 	gothUser, err := gothic.CompleteUserAuth(w, r)
 	if err != nil {
@@ -320,23 +365,19 @@ func (h *Handlers) AuthCallback(w http.ResponseWriter, r *http.Request) {
 	})
 
 	ctx := r.Context()
-	emailVerified := emailVerifiedFromGothUser(gothUser)
-	user, err := h.queries.GetUserByProvider(ctx, sqlcgen.GetUserByProviderParams{
+	params := sqlcgen.CreateUserParams{
+		ID:             xid.New().String(),
 		Provider:       gothUser.Provider,
 		ProviderUserID: gothUser.UserID,
-	})
+		Email:          gothUser.Email,
+		Name:           gothUser.Name,
+		AvatarUrl:      gothUser.AvatarURL,
+		EmailVerified:  boolToInt64(emailVerifiedFromGothUser(gothUser)),
+		JoinKey:        joinKey(gothUser),
+	}
+	user, err := h.existingUser(ctx, params)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		params := sqlcgen.CreateUserParams{
-			ID:             xid.New().String(),
-			Provider:       gothUser.Provider,
-			ProviderUserID: gothUser.UserID,
-			Email:          gothUser.Email,
-			Name:           gothUser.Name,
-			AvatarUrl:      gothUser.AvatarURL,
-			EmailVerified:  boolToInt64(emailVerified),
-			JoinKey:        joinKey(gothUser),
-		}
 		if _, isInvite := inviteTokenFromNext(next); !isInvite {
 			rule, ok, err := h.matchingJoinRule(ctx, params)
 			if err != nil {
@@ -362,11 +403,11 @@ func (h *Handlers) AuthCallback(w http.ResponseWriter, r *http.Request) {
 	default:
 		// Existing user: keep profile fields fresh.
 		if updErr := h.queries.UpdateUserProfile(ctx, sqlcgen.UpdateUserProfileParams{
-			Email:         gothUser.Email,
-			Name:          gothUser.Name,
-			AvatarUrl:     gothUser.AvatarURL,
-			EmailVerified: boolToInt64(emailVerified),
-			JoinKey:       joinKey(gothUser),
+			Email:         params.Email,
+			Name:          params.Name,
+			AvatarUrl:     params.AvatarUrl,
+			EmailVerified: params.EmailVerified,
+			JoinKey:       params.JoinKey,
 			ID:            user.ID,
 		}); updErr != nil {
 			h.logger.Error("update user profile", "error", updErr)

@@ -6,7 +6,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
+
+	"github.com/elimity-com/scim"
 
 	"github.com/gabriel-vasile/ownscale/auth"
 	"github.com/gabriel-vasile/ownscale/auth/oidcprovider"
@@ -48,6 +51,9 @@ type Handlers struct {
 	passkeySessions *onetimeStore[passkeyCeremony]
 	pendingSignUps  *onetimeStore[pendingSignUp]
 	authProviders   authProvidersStatus
+	// logOutLocks holds a lock per organization ID, see lockLogOuts.
+	logOutLocks utils.Map[string, *sync.Mutex]
+	scimServer  scim.Server
 }
 
 // authProvidersStatus reports which upstream login providers are
@@ -143,6 +149,9 @@ func New(
 			GitHub:    cfg.Auth.GitHub.Enabled(),
 			Passkey:   cfg.Auth.Passkey.Enabled(),
 		},
+	}
+	if h.scimServer, err = newSCIMServer(h); err != nil {
+		return nil, err
 	}
 	orgSvc.OnSleep(h.funnel.Evict)
 	return h, nil

@@ -20,6 +20,7 @@ import {
 } from '../api'
 import { useConfirm } from '../lib/confirm'
 import Modal from '../components/Modal'
+import DirectoryCard from '../components/DirectoryCard'
 import CopyButton, { CopyIcon } from '../components/CopyButton'
 import { downloadCsv, toCsv } from '../lib/csv'
 import { docPageURL } from '../lib/faq'
@@ -125,6 +126,7 @@ export default function Invitations() {
       </PageHeader>
 
       <AutoJoinCard />
+      <DirectoryCard />
 
       <p className="text-sm text-base-content/70 mb-4">
         An invite is a link that adds whoever opens it to this organization with the chosen role.
@@ -227,7 +229,11 @@ function AutoJoinCard() {
   })
   const action = useMutation({
     mutationFn: (fn: () => Promise<unknown>) => fn(),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['joinRules'] }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['joinRules'] }),
+        queryClient.invalidateQueries({ queryKey: ['directory'] }),
+      ]),
   })
   const rules = rulesQuery.data?.rules ?? []
   const claimable = rulesQuery.data?.claimable ?? null
@@ -268,7 +274,10 @@ function AutoJoinCard() {
               onClick={async () => {
                 const ok = await confirm({
                   title: `Turn off auto-join for ${r.domain}?`,
-                  consequences: ['Members who already joined stay.'],
+                  consequences: [
+                    'Members who already joined stay.',
+                    'Directory sync, if connected to these accounts, is disconnected.',
+                  ],
                   confirmLabel: 'Turn off',
                   tone: 'danger',
                 })

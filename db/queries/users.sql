@@ -1,6 +1,7 @@
 -- name: CreateUser :one
-INSERT INTO users (id, organization_id, role, provider, provider_user_id, email, name, avatar_url, email_verified, headscale_user_id, join_key, pending_approval)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+-- Creates the account of somebody signing in, see CreateDirectoryUser for others.
+INSERT INTO users (id, organization_id, role, provider, provider_user_id, email, name, avatar_url, email_verified, headscale_user_id, join_key, pending_approval, last_login_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
 RETURNING *;
 
 -- name: GetUserByProvider :one
@@ -44,4 +45,5 @@ SELECT COUNT(*) FROM users WHERE organization_id = ?;
 UPDATE users SET pending_approval = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?;
 
 -- name: SetUserSuspended :execrows
-UPDATE users SET suspended = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND role != 'owner';
+UPDATE users SET suspended_by_admin = sqlc.arg(suspended), updated_at = CURRENT_TIMESTAMP
+WHERE id = sqlc.arg(id) AND role != 'owner';

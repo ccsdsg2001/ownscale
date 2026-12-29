@@ -43,6 +43,7 @@ or `E2E_DEX_PASSWORD`):
 | frontend workers 0-2 | eeee, ffff, gggg (invite invitee0-2@ownscale.test) |
 | ssh suite | hhhh |
 | spare, for manual use | iiii, jjjj |
+| `directory-sync.spec.ts` | kkkk@scim.test, leaver@scim.test (organization kkkk), outsider@other-scim.test (random organization) |
 | `auto-join.spec.ts` | owner@autojoin.test, colleague@autojoin.test, ownscale-e2e@gmail.com (random organizations) |
 
 A new user whose email local-part is in `OWNSCALE_FIXED_SUBDOMAINS` gets that
@@ -115,6 +116,11 @@ Other useful commands (from `e2e/frontend/`):
   All three accounts are deleted afterwards. Deployed stacks' Dex needs these
   users too. After pulling a change to `etc/dex/config.yaml`, run
   `docker compose restart dex`.
+- `directory-sync.spec.ts` sends the SCIM requests Okta sends, for Dex users at
+  `scim.test`: a listed colleague is a member at their first sign-in, and deactivating them
+  logs out a real device until they're active again and sign in anew. It needs
+  `kkkk.ownscale.test` in `/etc/hosts`, and deletes its accounts afterwards.
+  Deployed stacks' Dex needs these users too.
 - `membership.spec.ts` covers members leaving: suspending one stops traffic
   between two real devices, voids a device login they haven't confirmed yet and
   refuses their sign-in, and restoring them lets
