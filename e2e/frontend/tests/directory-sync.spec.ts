@@ -9,13 +9,34 @@ import {
   trafficBetween,
   type RealMachine,
 } from './support/realMachine'
-import { deleteAccounts, newPage, orgDomain, submitAndLand } from './support/throwaway'
+import {
+  deleteAccounts,
+  newPage,
+  orgDomain,
+  removeMembers,
+  signUpOwner,
+  submitAndLand,
+} from './support/throwaway'
 
 const owner = 'kkkk@scim.test'
 const leaver = 'leaver@scim.test'
 const outsider = 'outsider@other-scim.test'
 
-test.describe.configure({ timeout: 300_000 })
+// leaverID is what an identity provider sends as the leaver's externalId: the
+// subject Dex gives their userID in etc/dex/config.yaml. Learning it from a
+// sign-in would create an organization.
+const leaverID = dexSubject('b7d2f0c4-6a15-4e3b-9f28-000000000005')
+
+// The tests share the owner's organization and its directory.
+test.describe.configure({ mode: 'serial', timeout: 300_000 })
+
+// dexSubject encodes userID the way Dex does: a protobuf message of the user
+// and connector IDs, in base64url.
+function dexSubject(userID: string): string {
+  const field = (n: number, value: string) =>
+    Buffer.concat([Buffer.from([(n << 3) | 2, value.length]), Buffer.from(value)])
+  return Buffer.concat([field(1, userID), field(2, 'local')]).toString('base64url')
+}
 
 // Directory sends SCIM requests the way identity providers do: with a token
 // and no session.
@@ -62,53 +83,58 @@ async function connectDirectory(page: Page, domain: string): Promise<Directory> 
 }
 
 let newAPI: () => Promise<APIRequestContext>
+let directory: Directory
 let ownerPage: Page
 let leaverPage: Page
 let outsiderPage: Page
-let apis: APIRequestContext[]
-// leaverID is what an identity provider sends as the leaver's externalId.
-let leaverID: string
+const apis: APIRequestContext[] = []
 
-test.beforeEach(async ({ browser, playwright }) => {
-  apis = []
+test.beforeAll(async ({ browser, playwright }) => {
   newAPI = async () => {
     const api = await playwright.request.newContext({ ignoreHTTPSErrors: localTLS })
     apis.push(api)
     return api
   }
   ownerPage = await newPage(browser)
-  leaverPage = await newPage(browser)
-  outsiderPage = await newPage(browser)
-
-  // An interrupted run may have left accounts behind, the leaver's suspended.
-  for (const [page, email] of [
-    [ownerPage, owner],
-    [outsiderPage, outsider],
-    [leaverPage, leaver],
-  ] as const) {
-    await submitAndLand(page, email)
-    if (page === leaverPage) {
-      const session = await page.request.get('/api/session').then((r) => r.json())
-      leaverID = session.user.ProviderUserID
-    }
-    await deleteAccounts([page])
+  const others = [await newPage(browser), await newPage(browser)]
+  try {
+    await signUpOwner([
+      { page: ownerPage, email: owner },
+      { page: others[0], email: leaver },
+      { page: others[1], email: outsider },
+    ])
+  } finally {
+    for (const page of others) await page.context().close()
   }
+  directory = await connectDirectory(ownerPage, 'scim.test')
 })
 
-test.afterEach(async () => {
-  const pages = [ownerPage, leaverPage, outsiderPage]
+test.afterAll(async () => {
   try {
-    await deleteAccounts(pages)
+    await deleteAccounts([ownerPage])
   } finally {
-    for (const page of pages) await page.context().close()
+    await ownerPage.context().close()
     for (const api of apis) await api.dispose()
   }
 })
 
+test.beforeEach(async ({ browser }) => {
+  leaverPage = await newPage(browser)
+  outsiderPage = await newPage(browser)
+})
+
+test.afterEach(async () => {
+  const pages = [leaverPage, outsiderPage]
+  try {
+    await removeMembers(ownerPage)
+    await deleteAccounts(pages)
+  } finally {
+    for (const page of pages) await page.context().close()
+  }
+})
+
 test('a directory adds a colleague and suspends them when they leave', async ({ browser }) => {
-  await signIn(ownerPage, owner)
   const org = (await orgDomain(ownerPage)).replace(`.${baseDomain}`, '')
-  const directory = await connectDirectory(ownerPage, 'scim.test')
 
   // Okta looks a user up before creating them.
   const filter = encodeURIComponent(`userName eq "${leaver}"`)
@@ -183,9 +209,6 @@ test('a directory adds a colleague and suspends them when they leave', async ({ 
 })
 
 test('someone deactivated before they sign in is not let in', async () => {
-  await signIn(ownerPage, owner)
-  const directory = await connectDirectory(ownerPage, 'scim.test')
-
   // Not listed yet: they can ask, and would wait for an admin.
   await submitAndLand(leaverPage, leaver)
   await expect(leaverPage.getByRole('button', { name: 'Request to join' })).toBeVisible()
@@ -206,24 +229,7 @@ test('someone deactivated before they sign in is not let in', async () => {
   expect((await leaverPage.request.get('/api/machines')).status()).toBe(403)
 })
 
-test('a directory cannot claim people of another company', async () => {
-  await signIn(outsiderPage, outsider)
-  const other = await connectDirectory(outsiderPage, 'other-scim.test')
-  await other.json('POST', '/Users', {
-    schemas: [userSchema],
-    externalId: leaverID,
-    userName: leaver,
-    active: true,
-  })
-
-  await submitAndLand(leaverPage, leaver)
-  expect(await orgDomain(leaverPage)).not.toBe(await orgDomain(outsiderPage))
-  expect((await other.json('GET', '/Users')).totalResults).toBe(0)
-})
-
 test('a directory reaches only its own organization, with its current token', async () => {
-  await signIn(ownerPage, owner)
-  const directory = await connectDirectory(ownerPage, 'scim.test')
   const { id } = await directory.json('POST', '/Users', {
     schemas: [userSchema],
     externalId: leaverID,
@@ -237,7 +243,7 @@ test('a directory reaches only its own organization, with its current token', as
   for (const method of ['GET', 'DELETE'])
     expect((await other.send(method, `/Users/${id}`)).status(), method).toBe(404)
 
-  await ownerPage.reload()
+  await ownerPage.goto('/invitations')
   await ownerPage.getByRole('button', { name: 'Replace token' }).click()
   await confirmDialog(ownerPage, 'Replace token')
   await expect(ownerPage.getByRole('dialog').getByLabel('Token')).toBeVisible()

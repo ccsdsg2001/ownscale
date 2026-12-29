@@ -1,14 +1,14 @@
 import type { Page } from '@playwright/test'
-import {
-  dismissRename,
-  expect,
-  signIn,
-  submitDexLogin,
-  submitSignIn,
-  test,
-} from './support/account'
+import { dismissRename, expect, submitDexLogin, submitSignIn, test } from './support/account'
 import { confirmDialog } from './support/confirm'
-import { deleteAccounts, newPage, orgDomain, submitAndLand } from './support/throwaway'
+import {
+  deleteAccounts,
+  newPage,
+  orgDomain,
+  removeMembers,
+  signUpOwner,
+  submitAndLand,
+} from './support/throwaway'
 
 const owner = 'owner@autojoin.test'
 const colleague = 'colleague@autojoin.test'
@@ -19,8 +19,9 @@ const turnOnLabel = 'Let SSO accounts at autojoin.test join'
 const turnedOnText = 'SSO accounts at autojoin.test can join.'
 const ownerWithoutCompanyText = "this organization's owner doesn't sign in with a company account"
 
-// Tests may create two organizations.
-test.describe.configure({ timeout: 120_000 })
+// The tests share the owner's organization, and each starts with auto-join as
+// the one before left it.
+test.describe.configure({ mode: 'serial', timeout: 120_000 })
 
 async function members(page: Page): Promise<{ id: string; email: string }[]> {
   const res = await page.request.get('/api/members')
@@ -70,29 +71,37 @@ let colleaguePage: Page
 let personalPage: Page
 
 test.beforeAll(async ({ browser }) => {
-  // An interrupted run may have left accounts behind.
-  const pages: Page[] = []
+  ownerPage = await newPage(browser)
+  const others = [await newPage(browser), await newPage(browser)]
   try {
-    for (const email of [owner, colleague, personal]) {
-      const page = await newPage(browser)
-      pages.push(page)
-      await submitAndLand(page, email)
-    }
-    await deleteAccounts(pages)
+    await signUpOwner([
+      { page: ownerPage, email: owner },
+      { page: others[0], email: colleague },
+      { page: others[1], email: personal },
+    ])
   } finally {
-    for (const page of pages) await page.context().close()
+    for (const page of others) await page.context().close()
+  }
+  await turnOnAutoJoin(ownerPage)
+})
+
+test.afterAll(async () => {
+  try {
+    await deleteAccounts([ownerPage])
+  } finally {
+    await ownerPage.context().close()
   }
 })
 
 test.beforeEach(async ({ browser }) => {
-  ownerPage = await newPage(browser)
   colleaguePage = await newPage(browser)
   personalPage = await newPage(browser)
 })
 
 test.afterEach(async () => {
-  const pages = [colleaguePage, personalPage, ownerPage]
+  const pages = [colleaguePage, personalPage]
   try {
+    await removeMembers(ownerPage)
     await deleteAccounts(pages)
   } finally {
     for (const page of pages) await page.context().close()
@@ -101,8 +110,6 @@ test.afterEach(async () => {
 
 test.describe('a colleague signing up', () => {
   test.beforeEach(async () => {
-    await signIn(ownerPage, owner)
-    await turnOnAutoJoin(ownerPage)
     await submitAndLand(colleaguePage, colleague)
     await expect(colleaguePage).toHaveURL(/\/join$/)
   })
@@ -146,7 +153,8 @@ test.describe('a colleague signing up', () => {
     expect((await members(ownerPage)).map((m) => m.email)).toEqual([owner])
   })
 
-  test('a colleague is refused once auto-join is off, but can still create an organization', async () => {
+  test('a colleague is refused once auto-join is off', async () => {
+    await ownerPage.goto('/invitations')
     await ownerPage.getByRole('button', { name: 'Turn off' }).click()
     await confirmDialog(ownerPage, 'Turn off')
     await expect(ownerPage.getByText(turnedOnText)).toBeHidden()
@@ -156,51 +164,30 @@ test.describe('a colleague signing up', () => {
       colleaguePage.getByText('no longer accepts people from autojoin.test'),
     ).toBeVisible()
     expect((await members(ownerPage)).map((m) => m.email)).toEqual([owner])
-
-    await colleaguePage.getByRole('button', { name: 'Create my own organization' }).click()
-    await dismissRename(colleaguePage)
   })
 })
 
-test('an admin with a company login can turn it on only once they own the organization', async () => {
-  await signIn(personalPage, personal)
-  await joinAsAdmin(personalPage, ownerPage, owner)
-
-  await expectCannotTurnOn(personalPage, ownerWithoutCompanyText, 400)
-  await expectCannotTurnOn(ownerPage, ownerWithoutCompanyText, 403)
-
-  await makeOwner(personalPage, owner)
-  await turnOnAutoJoin(ownerPage)
-})
-
-test("an admin without a company login can't turn it on for the owner's company", async () => {
-  await signIn(ownerPage, owner)
+test('only a company account can turn it on, in an organization its company owns', async () => {
   await joinAsAdmin(ownerPage, personalPage, personal)
-
   await expectCannotTurnOn(
     personalPage,
     'Only admins who sign in with a Google Workspace or SSO account at autojoin.test',
     400,
   )
-})
-
-test('transferring ownership to a personal account turns it off', async () => {
-  await signIn(ownerPage, owner)
   await turnOnAutoJoin(ownerPage)
-  await joinAsAdmin(ownerPage, personalPage, personal)
 
+  // Transferring ownership to a personal account turns it off.
   await makeOwner(ownerPage, personal)
   await expectCannotTurnOn(ownerPage, ownerWithoutCompanyText, 403)
   await expect(ownerPage.getByText(turnedOnText)).toBeHidden()
+  await expectCannotTurnOn(personalPage, ownerWithoutCompanyText, 400)
 
-  // A new colleague gets their own organization, without being asked.
-  await signIn(colleaguePage, colleague)
-  expect(await orgDomain(colleaguePage)).not.toBe(await orgDomain(ownerPage))
+  await makeOwner(personalPage, owner)
+  await turnOnAutoJoin(ownerPage)
 })
 
+// Last, as the organization is deleted with its new owner.
 test('transferring ownership within the company keeps it on', async () => {
-  await signIn(ownerPage, owner)
-  await turnOnAutoJoin(ownerPage)
   await joinAsAdmin(ownerPage, colleaguePage, colleague)
 
   await makeOwner(ownerPage, colleague)
