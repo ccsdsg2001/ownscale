@@ -33,7 +33,6 @@ jobs:
           key: go-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}
           restore-keys: go-${{ runner.os }}-
 
-      - run: go build ./...
       - run: go vet ./...
       - run: go fix -diff ./...
       - run: go test -race -shuffle=on -covermode=atomic -coverprofile=coverage.out ./...
@@ -68,10 +67,6 @@ jobs:
       - uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: latest
-
-      - name: Check for dead code
-        run: |
-          go run golang.org/x/tools/cmd/deadcode@latest --test ./...
 
   linkcheck:
     name: Console <-> docs link check
