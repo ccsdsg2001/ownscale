@@ -43,7 +43,7 @@ export async function signIn(page: Page, email: string): Promise<void> {
 // submitSignIn is signIn for a login that may end somewhere else.
 export async function submitSignIn(page: Page, email: string): Promise<void> {
   await page.goto('/login')
-  await page.getByRole('link', { name: 'Sign in with SSO' }).click()
+  await page.getByRole('link', { name: 'Sign in with SSO', exact: true }).click()
   await submitDexLogin(page, email)
 }
 

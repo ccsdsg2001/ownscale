@@ -16,7 +16,7 @@ async function signIn(browser: Browser, email: string, startURL: string): Promis
   const page = await context.newPage()
   await page.goto(startURL)
   const joinLink = page.getByRole('link', { name: 'Create account to join' })
-  const ssoLink = page.getByRole('link', { name: 'Sign in with SSO' })
+  const ssoLink = page.getByRole('link', { name: 'Sign in with SSO', exact: true })
   // An invite URL shows a brief loading spinner while it fetches the invite
   // preview before deciding whether to render "Create account to join"
   // (invite flow) or nothing extra (direct SSO flow). Wait for whichever
@@ -25,7 +25,7 @@ async function signIn(browser: Browser, email: string, startURL: string): Promis
   await joinLink.or(ssoLink).first().waitFor({ state: 'visible' })
   if (await joinLink.isVisible().catch(() => false)) {
     await joinLink.click()
-    await page.getByRole('link', { name: 'Sign up with SSO' }).click()
+    await page.getByRole('link', { name: 'Sign up with SSO', exact: true }).click()
   } else {
     await ssoLink.click()
   }
@@ -78,7 +78,7 @@ test("a user of another organization can't sign in to its tailnet until switchin
         r.url().startsWith(`https://${account.org}.${baseDomain}/oidc/callback`),
       { timeout: 30_000 },
     )
-    await page.getByRole('link', { name: 'Sign in with SSO' }).click()
+    await page.getByRole('link', { name: 'Sign in with SSO', exact: true }).click()
     await page.locator('#login').fill(account.email)
     await page.locator('#password').fill(dexPassword)
     await page.locator('#submit-login').click()

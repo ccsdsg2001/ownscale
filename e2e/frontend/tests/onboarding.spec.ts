@@ -10,7 +10,7 @@ test('a new user is provisioned an organization and lands on /devices', async ({
   test.setTimeout(90_000)
 
   await page.goto('/login')
-  await page.getByRole('link', { name: 'Sign in with SSO' }).click()
+  await page.getByRole('link', { name: 'Sign in with SSO', exact: true }).click()
   await page.locator('#login').fill(emailOf('bbbb'))
   await page.locator('#password').fill(dexPassword)
   await page.locator('#submit-login').click()
