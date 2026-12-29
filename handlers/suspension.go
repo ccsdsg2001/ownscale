@@ -3,7 +3,10 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/gabriel-vasile/ownscale/auth"
@@ -47,9 +50,13 @@ func (h *Handlers) setMemberSuspended(w http.ResponseWriter, r *http.Request, su
 		h.writeError(w, http.StatusBadRequest, "you can't suspend yourself")
 		return
 	}
-	err := h.saveSuspended(r.Context(), target.ID, suspended)
+	err := h.saveSuspended(r.Context(), target, suspended)
 	if errors.Is(err, errOwnerSuspension) {
 		h.writeError(w, http.StatusBadRequest, "transfer ownership before suspending the owner")
+		return
+	}
+	if errors.Is(err, errDirectoryInactive) {
+		h.writeError(w, http.StatusConflict, "your company's directory says this person left, reactivate them there")
 		return
 	}
 	if err != nil {
@@ -70,15 +77,17 @@ func (h *Handlers) setMemberSuspended(w http.ResponseWriter, r *http.Request, su
 // errOwnerSuspension means the organization's owner was to be suspended.
 var errOwnerSuspension = errors.New("the owner can't be suspended")
 
-// saveSuspended suspends or restores userID. Suspending also deletes their
+// saveSuspended suspends or restores u. Suspending also deletes their
 // unused invites, which they could otherwise accept with another account.
-func (h *Handlers) saveSuspended(ctx context.Context, userID string, suspended bool) error {
+// Restoring someone who left the company directory fails with
+// errDirectoryInactive.
+func (h *Handlers) saveSuspended(ctx context.Context, u sqlcgen.User, suspended bool) error {
 	q, commit, rollback, err := h.queries.StartTx(ctx)
 	if err != nil {
 		return err
 	}
 	defer rollback()
-	n, err := q.SetUserSuspended(ctx, sqlcgen.SetUserSuspendedParams{Suspended: boolToInt64(suspended), ID: userID})
+	n, err := q.SetUserSuspended(ctx, sqlcgen.SetUserSuspendedParams{Suspended: boolToInt64(suspended), ID: u.ID})
 	if err != nil {
 		return err
 	}
@@ -87,11 +96,23 @@ func (h *Handlers) saveSuspended(ctx context.Context, userID string, suspended b
 		return errOwnerSuspension
 	}
 	if suspended {
-		if err := q.DeletePendingInvitesByCreator(ctx, userID); err != nil {
+		if err := q.DeletePendingInvitesByCreator(ctx, u.ID); err != nil {
 			return err
 		}
+	} else if u, err := q.GetUserByID(ctx, u.ID); err != nil {
+		return err
+	} else if u.DirectoryInactive != 0 {
+		return errDirectoryInactive
 	}
 	return commit()
+}
+
+// lockLogOuts waits until no other member of orgID is being logged out, as
+// that restarts headscale. It returns the function to unlock with.
+func (h *Handlers) lockLogOuts(orgID string) (unlock func()) {
+	mu, _ := h.logOutLocks.LoadOrStore(orgID, new(sync.Mutex))
+	mu.Lock()
+	return mu.Unlock
 }
 
 // logOut revokes the pre-auth keys of the headscale user hsUserID and logs
@@ -99,6 +120,8 @@ func (h *Handlers) saveSuspended(ctx context.Context, userID string, suspended b
 // confirmation page would otherwise still add a device later, as confirming
 // it doesn't ask ownscale again.
 func (h *Handlers) logOut(ctx context.Context, org sqlcgen.Organization, hsUserID string) error {
+	defer h.lockLogOuts(org.ID)()
+
 	// An admin closing the page mustn't leave the job half done.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), logOutTimeout)
 	defer cancel()
@@ -115,7 +138,7 @@ func (h *Handlers) logOut(ctx context.Context, org sqlcgen.Organization, hsUserI
 		return err
 	}
 	for _, k := range keys {
-		if k.User == nil || k.User.ID != hsUserID || k.Revoked || k.Expired {
+		if !usableKeyOf(k, hsUserID) {
 			continue
 		}
 		if err := client.RevokePreAuthKey(ctx, k.ID); err != nil {
@@ -128,12 +151,67 @@ func (h *Handlers) logOut(ctx context.Context, org sqlcgen.Organization, hsUserI
 	}
 	// On a device others are logged in to as well, their logins are kept.
 	for _, n := range nodes {
-		if n.User == nil || n.User.ID != hsUserID || n.Expired {
+		if !loggedInNodeOf(n, hsUserID) {
 			continue
 		}
 		if err := client.ExpireNode(ctx, n.ID); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func usableKeyOf(k hscl.PreAuthKey, hsUserID string) bool {
+	return k.User != nil && k.User.ID == hsUserID && !k.Revoked && !k.Expired
+}
+
+func loggedInNodeOf(n hscl.Node, hsUserID string) bool {
+	return n.User != nil && n.User.ID == hsUserID && !n.Expired
+}
+
+// hasLogins reports whether the headscale user hsUserID has devices logged
+// in or keys to log in more.
+func (h *Handlers) hasLogins(ctx context.Context, org sqlcgen.Organization, hsUserID string) (bool, error) {
+	defer h.lockLogOuts(org.ID)()
+
+	client, err := h.orgs.Ensure(ctx, org.Subdomain)
+	if err != nil {
+		return false, err
+	}
+	keys, err := client.ListPreAuthKeys(ctx)
+	if err != nil {
+		return false, err
+	}
+	nodes, err := client.ListNodes(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(keys, func(k hscl.PreAuthKey) bool { return usableKeyOf(k, hsUserID) }) ||
+		slices.ContainsFunc(nodes, func(n hscl.Node) bool { return loggedInNodeOf(n, hsUserID) }), nil
+}
+
+// errNotLoggedOut means a member was suspended but may still have devices
+// logged in.
+var errNotLoggedOut = errors.New("suspended member couldn't be logged out")
+
+// logOutSuspended logs out the member the directory changed from before to
+// after, if they are suspended. As that restarts headscale, it's skipped for
+// people who can't have a login to end.
+func (h *Handlers) logOutSuspended(ctx context.Context, org sqlcgen.Organization, before, after sqlcgen.User) error {
+	if after.Suspended == 0 {
+		return nil
+	}
+	if before.Suspended != 0 || !after.LastLoginAt.Valid {
+		left, err := h.hasLogins(ctx, org, after.HeadscaleUserID)
+		if err != nil {
+			return fmt.Errorf("%w: %w", errNotLoggedOut, err)
+		}
+		if !left {
+			return nil
+		}
+	}
+	if err := h.logOut(ctx, org, after.HeadscaleUserID); err != nil {
+		return fmt.Errorf("%w: %w", errNotLoggedOut, err)
 	}
 	return nil
 }

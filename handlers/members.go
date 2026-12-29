@@ -23,6 +23,10 @@ type member struct {
 	// Pending members joined through a join rule and await approval.
 	Pending   bool `json:"pending"`
 	Suspended bool `json:"suspended"`
+	// SuspendedByDirectory members are inactive in the company directory.
+	SuspendedByDirectory bool `json:"suspendedByDirectory"`
+	// AwaitingSignIn members were added by the directory and never signed in.
+	AwaitingSignIn bool `json:"awaitingSignIn"`
 }
 
 // callerAndOrg resolves the authenticated caller's *sqlcgen.User and their
@@ -55,6 +59,9 @@ func toMember(u sqlcgen.User) member {
 		Role:      u.Role,
 		Pending:   u.PendingApproval != 0,
 		Suspended: u.Suspended != 0,
+
+		SuspendedByDirectory: u.DirectoryInactive != 0,
+		AwaitingSignIn:       !u.LastLoginAt.Valid,
 	}
 }
 
@@ -288,6 +295,10 @@ func (h *Handlers) TransferOwnership(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusConflict, "restore this member before making them the owner")
 		return
 	}
+	if errors.Is(err, errOwnerNotSignedIn) {
+		h.writeError(w, http.StatusConflict, "this member has to sign in before you can make them the owner")
+		return
+	}
 	if err != nil {
 		h.serverError(w, r, err)
 		return
@@ -297,6 +308,10 @@ func (h *Handlers) TransferOwnership(w http.ResponseWriter, r *http.Request) {
 
 // errSuspendedOwner means ownership was offered to a suspended member.
 var errSuspendedOwner = errors.New("a suspended member can't own the organization")
+
+// errOwnerNotSignedIn means ownership was to go to an account that nobody
+// proved to be theirs yet.
+var errOwnerNotSignedIn = errors.New("a member who never signed in can't own the organization")
 
 // swapOwner makes newOwner the owner and ownerID an admin, and turns off
 // auto-join for companies that aren't newOwner's. All or nothing.
@@ -310,6 +325,8 @@ func (h *Handlers) swapOwner(ctx context.Context, ownerID string, newOwner sqlcg
 		return err
 	} else if u.Suspended != 0 {
 		return errSuspendedOwner
+	} else if !u.LastLoginAt.Valid {
+		return errOwnerNotSignedIn
 	}
 	if err := q.UpdateUserRole(ctx, sqlcgen.UpdateUserRoleParams{Role: RoleOwner, ID: newOwner.ID}); err != nil {
 		return err
@@ -321,6 +338,9 @@ func (h *Handlers) swapOwner(ctx context.Context, ownerID string, newOwner sqlcg
 		OrganizationID: newOwner.OrganizationID,
 		MatchValue:     newOwner.JoinKey,
 	}); err != nil {
+		return err
+	}
+	if err := dropUnusedDirectory(ctx, q, newOwner.OrganizationID); err != nil {
 		return err
 	}
 	return commit()

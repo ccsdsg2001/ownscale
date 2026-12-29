@@ -179,11 +179,9 @@ func (h *Handlers) CompletePendingSignUp(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *Handlers) createPendingSignUp(ctx context.Context, p pendingSignUp, choice string) (sqlcgen.User, error) {
-	// They may have finished signing up in another tab.
-	user, err := h.queries.GetUserByProvider(ctx, sqlcgen.GetUserByProviderParams{
-		Provider:       p.params.Provider,
-		ProviderUserID: p.params.ProviderUserID,
-	})
+	// They may have finished signing up in another tab, or their directory
+	// may have added them meanwhile.
+	user, err := h.existingUser(ctx, p.params)
 	if !errors.Is(err, sql.ErrNoRows) {
 		return user, err
 	}

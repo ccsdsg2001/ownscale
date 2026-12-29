@@ -149,7 +149,14 @@ function MemberRow({
         </span>
         {caller && <span className="badge badge-ghost badge-sm ml-2">You</span>}
         {m.pending && <span className="badge badge-warning badge-sm ml-2">Pending approval</span>}
-        {m.suspended && <span className="badge badge-error badge-sm ml-2">Suspended</span>}
+        {m.awaitingSignIn && (
+          <span className="badge badge-ghost badge-sm ml-2">Hasn&apos;t signed in</span>
+        )}
+        {m.suspended && (
+          <span className="badge badge-error badge-sm ml-2">
+            {m.suspendedByDirectory ? 'Suspended by directory' : 'Suspended'}
+          </span>
+        )}
       </td>
       <td>
         <span className="inline-flex items-center gap-1">
@@ -192,7 +199,7 @@ function MemberRow({
               Approve
             </button>
           )}
-          {isOwner && !caller && !m.pending && !m.suspended && (
+          {isOwner && !caller && !m.pending && !m.suspended && !m.awaitingSignIn && (
             <button
               type="button"
               className="btn btn-xs btn-outline mr-2"
@@ -213,7 +220,7 @@ function MemberRow({
               Make owner
             </button>
           )}
-          {canRemove && m.suspended && (
+          {canRemove && m.suspended && !m.suspendedByDirectory && (
             <button
               type="button"
               className="btn btn-xs btn-outline btn-success mr-2"
