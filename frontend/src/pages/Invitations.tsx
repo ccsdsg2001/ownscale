@@ -124,6 +124,8 @@ export default function Invitations() {
         </div>
       </PageHeader>
 
+      <AutoJoinCard />
+
       <p className="text-sm text-base-content/70 mb-4">
         An invite is a link that adds whoever opens it to this organization with the chosen role.
         Ownscale doesn&apos;t email it, so share it yourself.{' '}
@@ -195,8 +197,6 @@ export default function Invitations() {
           </div>
         </div>
       </div>
-
-      <AutoJoinCard />
 
       {inviting && (
         <InviteDialog
