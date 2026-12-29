@@ -6,21 +6,32 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gabriel-vasile/ownscale/db/sqlcgen"
 	"github.com/gabriel-vasile/ownscale/funnelproxy"
 	"github.com/gabriel-vasile/ownscale/hscl"
 )
 
-// emailLocalPart returns the portion of email before "@", lowercased, or
-// "" if email has no "@". Used as the starting point for a headscale
-// user's Name.
-func emailLocalPart(email string) string {
-	at := strings.LastIndex(email, "@")
-	if at <= 0 {
-		return ""
+// headscaleNameFromEmail returns the starting point for a headscale user's
+// Name: email's local part, lowercased, with "-" for each character that
+// headscale's types.ValidateUsername refuses, or "user" if too little is left.
+func headscaleNameFromEmail(email string) string {
+	local := email[:max(strings.LastIndex(email, "@"), 0)]
+	name := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune("-._", r) {
+			return r
+		}
+		return '-'
+	}, strings.ToLower(local))
+	name = strings.TrimLeftFunc(name, func(r rune) bool {
+		return !unicode.IsLetter(r) && (r < '0' || r > '9')
+	})
+	if utf8.RuneCountInString(name) < 2 {
+		return "user"
 	}
-	return strings.ToLower(email[:at])
+	return name
 }
 
 // shortID returns a short, filesystem/URL-safe fragment of id (an ownscale
@@ -71,10 +82,7 @@ func (h *Handlers) createHeadscaleUser(ctx context.Context, subdomain string, cl
 	if err != nil {
 		return "", err
 	}
-	candidate := emailLocalPart(params.Email)
-	if candidate == "" {
-		candidate = "user"
-	}
+	candidate := headscaleNameFromEmail(params.Email)
 	hsParams := hscl.CreateUserParams{
 		Name:        uniqueHeadscaleName(candidate, params.Provider, params.ID, hsUsers),
 		Email:       params.Email,

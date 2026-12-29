@@ -512,6 +512,45 @@ func TestCreateNewUserFailureLeavesNoOrganization(t *testing.T) {
 	}
 }
 
+// TestAuthCallbackPlusEmail verifies someone whose email has a "+", which
+// headscale refuses in user names, can sign up.
+func TestAuthCallbackPlusEmail(t *testing.T) {
+	setupSessions()
+	h, queries := newTestHandlers(t)
+	const email = "gabriel.vasile+okta@example.com"
+
+	orig := gothic.CompleteUserAuth
+	t.Cleanup(func() { gothic.CompleteUserAuth = orig })
+	gothic.CompleteUserAuth = func(http.ResponseWriter, *http.Request) (goth.User, error) {
+		return goth.User{Provider: "oidc2", UserID: "plus-user-id", Email: email, Name: "Plus"}, nil
+	}
+	rec := httptest.NewRecorder()
+	h.AuthCallback(rec, httptest.NewRequest(http.MethodGet, "/auth/oidc2/callback", nil))
+	if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != "/" {
+		t.Fatalf("status = %d, Location = %q, want %d, %q", rec.Code, loc, http.StatusSeeOther, "/")
+	}
+
+	user, err := queries.GetUserByProvider(t.Context(), sqlcgen.GetUserByProviderParams{Provider: "oidc2", ProviderUserID: "plus-user-id"})
+	if err != nil {
+		t.Fatalf("GetUserByProvider: %v", err)
+	}
+	org, err := queries.GetOrganization(t.Context(), user.OrganizationID)
+	if err != nil {
+		t.Fatalf("GetOrganization: %v", err)
+	}
+	client, err := h.hs.Ensure(t.Context(), org.Subdomain)
+	if err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	hsUsers, err := client.ListUsers(t.Context())
+	if err != nil {
+		t.Fatalf("ListUsers: %v", err)
+	}
+	if len(hsUsers) != 1 || hsUsers[0].Name != "gabriel.vasile-okta" || hsUsers[0].Email != email {
+		t.Errorf("headscale users = %+v, want gabriel.vasile-okta with email %s", hsUsers, email)
+	}
+}
+
 // newTestOIDCStorage builds a real *oidcprovider.Storage (backed by a fresh
 // signing key in t.TempDir()) wired to queries, so finishLogin's OIDC
 // authorize-request wiring can be exercised end-to-end.
