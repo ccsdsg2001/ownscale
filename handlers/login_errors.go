@@ -27,7 +27,7 @@ func (h *Handlers) explainLoginError(r *http.Request, err error) (int, string) {
 	case errors.Is(err, orgs.ErrClientLimit):
 		return http.StatusTooManyRequests, "Too many organizations were used from your network address. Try again later."
 	case errors.Is(err, errHeadscaleUnavailable), errors.Is(err, orgs.ErrNotRunning):
-		h.logger.Warn("sign-up: create headscale user", "error", err)
+		h.logger.Warn("sign-up: headscale unavailable", "error", err)
 		return http.StatusServiceUnavailable, "Headscale is unavailable right now. Try again in a moment."
 	case errors.Is(err, errStoreFull):
 		h.logger.Warn("too many sign-ups in progress", "error", err)

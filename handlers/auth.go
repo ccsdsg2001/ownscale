@@ -178,7 +178,7 @@ func (h *Handlers) insertUser(
 	}
 	hsID, err := h.createHeadscaleUser(ctx, subdomain, client, params)
 	if err != nil {
-		return sqlcgen.User{}, fmt.Errorf("%w: %w", errHeadscaleUnavailable, err)
+		return sqlcgen.User{}, err
 	}
 	params.HeadscaleUserID = hsID
 
